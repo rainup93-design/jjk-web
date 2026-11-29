@@ -1,0 +1,1778 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>⚡ 주술회전 3D 대전 ⚡</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#000; overflow:hidden; font-family:'Segoe UI',sans-serif; user-select:none; }
+
+/* ── Auth Screen ── */
+#auth-screen {
+  position:fixed; inset:0; z-index:200;
+  background:radial-gradient(ellipse at center,#1e1b4b,#09090b 75%);
+  display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px;
+}
+.auth-box {
+  width:380px; max-width:95vw; background:rgba(15,23,42,.88);
+  border:2px solid rgba(139,92,246,.5); border-radius:18px;
+  padding:28px 26px; box-shadow:0 0 40px rgba(109,40,217,.35); text-align:center;
+}
+.auth-title { font-size:32px; font-weight:900; color:#fff; text-shadow:0 0 24px #8b5cf6; margin-bottom:4px; }
+.auth-sub { font-size:12px; color:#c4b5fd; letter-spacing:3px; margin-bottom:20px; }
+.auth-input {
+  width:100%; padding:11px 14px; margin-bottom:10px; border-radius:9px;
+  border:1px solid rgba(255,255,255,.2); background:rgba(0,0,0,.45);
+  color:#fff; font-size:14px; outline:none;
+}
+.auth-input:focus { border-color:#8b5cf6; }
+.auth-btns { display:flex; gap:10px; margin-top:6px; }
+.auth-btn {
+  flex:1; padding:11px; border:none; border-radius:9px; font-weight:900; font-size:14px;
+  cursor:pointer; color:#fff; transition:transform .15s, opacity .15s;
+}
+.auth-btn:hover { transform:scale(1.03); }
+.btn-login { background:linear-gradient(135deg,#6366f1,#8b5cf6); }
+.btn-reg   { background:linear-gradient(135deg,#0ea5e9,#2563eb); }
+.btn-guest {
+  width:100%; margin-top:10px; padding:9px; border-radius:9px;
+  border:1px solid rgba(255,255,255,.22); background:transparent;
+  color:rgba(255,255,255,.75); cursor:pointer; font-size:12px;
+}
+.btn-guest:hover { background:rgba(255,255,255,.08); color:#fff; }
+#auth-msg { font-size:12px; color:#fca5a5; min-height:18px; margin-top:8px; }
+
+/* ── HUD ── */
+.hud-wrap { position:fixed; top:18px; display:flex; align-items:center; gap:12px; z-index:15; pointer-events:none; }
+#p1-wrap { left:20px; }
+#ai-wrap { right:20px; flex-direction:row-reverse; }
+
+.hud-portrait {
+  width:56px; height:56px; border-radius:50%; overflow:hidden;
+  border:2px solid #00cfff; box-shadow:0 0 14px #00cfff88;
+  background:#111; flex-shrink:0;
+}
+#ai-wrap .hud-portrait { border-color:#ff4444; box-shadow:0 0 14px #ff444488; }
+.hud-portrait img { width:100%; height:100%; object-fit:cover; object-position:top center; }
+
+.hud-block { display:flex; flex-direction:column; gap:5px; background:rgba(15,23,42,.58); padding:8px 12px; border-radius:10px; backdrop-filter:blur(4px); }
+#ai-hud { align-items:flex-end; }
+.char-name { font-size:16px; font-weight:900; letter-spacing:1px; display:flex; align-items:center; gap:6px; }
+.lv-badge { font-size:11px; background:#fbbf24; color:#111; padding:1px 6px; border-radius:6px; font-weight:900; }
+#p1-hud .char-name { color:#38bdf8; text-shadow:0 1px 4px #000; }
+#ai-hud .char-name  { color:#f87171; text-shadow:0 1px 4px #000; }
+.bar-bg { width:260px; height:20px; background:rgba(0,0,0,.72); border:2px solid rgba(255,255,255,.35); border-radius:5px; overflow:hidden; }
+.bar-fill { height:100%; border-radius:2px; transition:width .15s; }
+#p1-hp { background:linear-gradient(90deg,#00cfff,#0088ff); width:100%; }
+#ai-hp { background:linear-gradient(90deg,#ff4444,#ff8800); width:100%; }
+#ai-hud .bar-bg { direction:rtl; }
+
+/* ── Timer ── */
+#timer-box { position:fixed; top:14px; left:50%; transform:translateX(-50%); text-align:center; z-index:15; pointer-events:none; background:rgba(15,23,42,.52); padding:6px 18px; border-radius:12px; backdrop-filter:blur(4px); }
+#timer { font-size:44px; font-weight:900; color:#fff; text-shadow:0 2px 10px rgba(0,0,0,.8); line-height:1; }
+#timer.low { animation:timerPulse .5s infinite alternate; }
+@keyframes timerPulse { from{color:#fff} to{color:#ff4444; text-shadow:0 0 24px #ff0000;} }
+#cam-hint { font-size:10px; color:rgba(255,255,255,.8); margin-top:4px; letter-spacing:1px; }
+
+/* ── Ability bar ── */
+#ab-bar { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); display:flex; gap:8px; align-items:flex-end; z-index:15; }
+.ab-slot {
+  width:88px; padding:7px 6px 10px; background:rgba(15,23,42,.82);
+  border:1px solid rgba(255,255,255,.25); border-radius:9px; text-align:center;
+  position:relative; overflow:hidden; cursor:default; transition:border-color .2s, box-shadow .2s, opacity .2s;
+}
+.ab-slot.ready  { border-color:rgba(255,255,255,.8); box-shadow:0 0 10px rgba(255,255,255,.2); }
+.ab-slot.oncd   { opacity:.58; border-color:rgba(255,255,255,.15); }
+.ab-slot.domain { border-color:rgba(170,0,255,.55); }
+.ab-slot.domain.ready { border-color:#c084fc; box-shadow:0 0 16px #aa00ff99; }
+.ab-key   { font-size:10px; color:#fde047; font-weight:bold; margin-bottom:2px; }
+.ab-name  { font-size:9px; color:#f8fafc; line-height:1.25; min-height:24px; display:flex; align-items:center; justify-content:center; }
+.ab-cd-txt{ font-size:10px; color:#94a3b8; margin-top:2px; font-weight:bold; }
+.ab-slot.oncd .ab-cd-txt { color:#fca5a5; }
+.ab-slot.ready .ab-cd-txt { color:#4ade80; }
+.cd-track { position:absolute; bottom:0; left:0; width:100%; height:4px; background:rgba(255,255,255,.1); }
+.cd-bar   { height:100%; background:#38bdf8; width:100%; transition:width .07s linear; }
+.ab-slot.domain .cd-bar { background:#c084fc; }
+
+/* ── Block indicator ── */
+#block-ind {
+  position:fixed; left:20px; top:50%; transform:translateY(-50%);
+  background:rgba(0,100,255,.65); color:#fff; padding:8px 14px;
+  border-radius:8px; font-weight:900; font-size:15px; letter-spacing:2px;
+  border:2px solid #0088ff; opacity:0; transition:opacity .1s; pointer-events:none; z-index:20;
+}
+#block-ind.show { opacity:1; }
+
+/* ── Cut-in Banner ── */
+#cutin {
+  position:fixed; top:28%; left:-100%; width:520px; height:150px;
+  display:flex; align-items:center; gap:18px; padding:0 26px;
+  background:linear-gradient(90deg, rgba(0,0,0,.92), rgba(40,0,80,.85), transparent);
+  border-top:3px solid #fff; border-bottom:3px solid #fff;
+  pointer-events:none; z-index:35; opacity:0;
+  transition:left .32s cubic-bezier(.16,1,.3,1), opacity .25s;
+}
+#cutin.show { left:0; opacity:1; }
+#cutin img {
+  width:118px; height:138px; object-fit:cover; object-position:top center;
+  border-radius:8px; border:2px solid #fff; box-shadow:0 0 22px currentColor;
+}
+#cutin-info { display:flex; flex-direction:column; gap:4px; }
+#cutin-char { font-size:13px; color:rgba(255,255,255,.75); letter-spacing:3px; font-weight:bold; }
+#cutin-move { font-size:28px; color:#fff; font-weight:900; letter-spacing:2px; text-shadow:0 0 20px currentColor; }
+
+/* ── Announce & Overlays ── */
+#announce { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); text-align:center; opacity:0; transition:opacity .3s; pointer-events:none; z-index:30; }
+#announce.show { opacity:1; }
+#ann-text { font-size:70px; font-weight:900; color:#fff; text-shadow:0 0 30px #ff8800,0 0 60px #ff4400; letter-spacing:4px; }
+#ann-sub  { font-size:20px; color:rgba(255,200,100,.9); letter-spacing:6px; margin-top:6px; }
+#domain-overlay { position:fixed; inset:0; pointer-events:none; opacity:0; transition:opacity .6s; z-index:4; }
+#domain-name-el {
+  position:fixed; top:20%; left:50%; transform:translateX(-50%);
+  font-size:44px; font-weight:900; letter-spacing:6px; text-align:center;
+  pointer-events:none; opacity:0; z-index:16; transition:opacity .5s; white-space:nowrap;
+}
+#flash { position:fixed; inset:0; pointer-events:none; opacity:0; z-index:5; transition:opacity .15s; }
+.skill-pop {
+  position:fixed; font-size:16px; font-weight:bold; opacity:0;
+  transition:opacity .2s; letter-spacing:1px; padding:4px 12px;
+  background:rgba(0,0,0,.65); border-radius:5px; pointer-events:none; z-index:20;
+}
+#sp-p1 { bottom:108px; left:20px; color:#00cfff; border-left:3px solid #00cfff; }
+#sp-ai { bottom:108px; right:20px; color:#ff4444; border-right:3px solid #ff4444; }
+.dmg { position:fixed; font-size:26px; font-weight:900; pointer-events:none; animation:floatUp .9s ease-out forwards; text-shadow:2px 2px 0 #000; z-index:25; }
+@keyframes floatUp { 0%{opacity:1;transform:translateY(0) scale(1)} 50%{opacity:1;transform:translateY(-38px) scale(1.2)} 100%{opacity:0;transform:translateY(-75px) scale(.8)} }
+.ct-pop {
+  position:fixed; top:42%; left:50%; transform:translate(-50%,-50%);
+  font-size:32px; font-weight:900; letter-spacing:3px; pointer-events:none;
+  animation:ctA 1.5s ease-out forwards; text-align:center; z-index:28;
+}
+@keyframes ctA { 0%{opacity:0;transform:translate(-50%,-50%) scale(.5)} 20%{opacity:1;transform:translate(-50%,-50%) scale(1.1)} 70%{opacity:1;transform:translate(-50%,-50%) scale(1)} 100%{opacity:0;transform:translate(-50%,-50%) scale(1.2)} }
+
+/* ── Lobby / Start screen ── */
+#start {
+  position:fixed; inset:0; background:radial-gradient(ellipse at center,#1e1b4b,#09090b 75%);
+  display:none; flex-direction:column; align-items:center; justify-content:flex-start;
+  z-index:100; overflow-y:auto; padding:18px 14px 30px;
+}
+.top-bar {
+  width:100%; max-width:920px; display:flex; justify-content:space-between; align-items:center;
+  background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.15);
+  border-radius:12px; padding:8px 16px; margin-bottom:14px; color:#fff; font-size:13px;
+}
+.user-info { display:flex; align-items:center; gap:12px; }
+.user-badge { background:#8b5cf6; padding:3px 10px; border-radius:20px; font-weight:bold; font-size:12px; }
+#logout-btn {
+  padding:5px 12px; border-radius:8px; border:1px solid rgba(255,255,255,.25);
+  background:rgba(255,255,255,.08); color:#fff; cursor:pointer; font-size:12px;
+}
+#logout-btn:hover { background:rgba(239,68,68,.4); border-color:#ef4444; }
+
+#s-title { font-size:38px; font-weight:900; color:#fff; text-shadow:0 0 32px #8800ff; letter-spacing:4px; }
+.mode-tabs { display:flex; gap:10px; margin:12px 0 18px; }
+.m-tab {
+  padding:9px 22px; border-radius:25px; border:2px solid rgba(255,255,255,.22);
+  background:rgba(255,255,255,.05); color:#cbd5e1; font-weight:bold; font-size:14px; cursor:pointer; transition:all .2s;
+}
+.m-tab.sel { background:linear-gradient(135deg,#6366f1,#a855f7); border-color:#fff; color:#fff; box-shadow:0 0 18px rgba(139,92,246,.5); }
+
+.select-sections {
+  display:flex; gap:26px; flex-wrap:wrap; justify-content:center; width:100%; max-width:1100px; margin-bottom:18px;
+}
+.sel-panel {
+  background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.14);
+  border-radius:16px; padding:14px; flex:1; min-width:320px; max-width:540px; text-align:center;
+}
+.panel-title { font-size:14px; font-weight:900; letter-spacing:2px; margin-bottom:10px; color:#38bdf8; }
+.sel-panel.opp .panel-title { color:#f87171; }
+
+.char-grid { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+.c-card {
+  width:96px; padding:8px 6px 9px; text-align:center;
+  border:2px solid rgba(255,255,255,.18); border-radius:12px; cursor:pointer;
+  transition:all .2s; background:rgba(0,0,0,.35); position:relative;
+}
+.c-card:hover,.c-card.sel {
+  border-color:#38bdf8; background:rgba(56,189,248,.16);
+  transform:translateY(-3px); box-shadow:0 6px 18px rgba(56,189,248,.25);
+}
+.sel-panel.opp .c-card.sel {
+  border-color:#f87171; background:rgba(248,113,113,.16); box-shadow:0 6px 18px rgba(248,113,113,.25);
+}
+.c-lv {
+  position:absolute; top:4px; right:4px; background:#fbbf24; color:#111;
+  font-size:9px; font-weight:900; padding:1px 5px; border-radius:6px; z-index:2;
+}
+.c-img-wrap {
+  width:78px; height:88px; margin:0 auto 6px; border-radius:8px;
+  overflow:hidden; background:#140e24; border:1px solid rgba(255,255,255,.15);
+  display:flex; align-items:center; justify-content:center; font-size:32px;
+}
+.c-img-wrap img { width:100%; height:100%; object-fit:cover; object-position:top center; display:block; }
+.c-name  { font-size:11px; color:#fff; font-weight:900; margin:2px 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.c-exp-bar { width:100%; height:4px; background:rgba(255,255,255,.12); border-radius:2px; overflow:hidden; margin-top:4px; }
+.c-exp-fill { height:100%; background:#fbbf24; }
+.c-stat { font-size:9px; color:#94a3b8; margin-top:3px; }
+
+.diff-row { display:flex; gap:8px; margin-bottom:16px; justify-content:center; }
+.d-btn { padding:7px 16px; border:2px solid rgba(255,255,255,.25); border-radius:20px; background:transparent; color:#fff; cursor:pointer; font-size:12px; transition:all .2s; }
+.d-btn:hover,.d-btn.sel { background:rgba(255,255,255,.15); border-color:#fff; }
+
+/* Online Lobby Panel */
+#online-panel {
+  display:none; background:rgba(15,23,42,.85); border:1px solid rgba(56,189,248,.4);
+  border-radius:16px; padding:18px 24px; max-width:520px; width:95%; text-align:center; margin-bottom:16px; color:#fff;
+}
+.room-row { display:flex; gap:8px; justify-content:center; margin:10px 0; flex-wrap:wrap; }
+.room-input {
+  padding:9px 14px; border-radius:8px; border:1px solid rgba(255,255,255,.3);
+  background:rgba(0,0,0,.5); color:#fff; font-size:14px; width:190px; text-align:center; text-transform:uppercase;
+}
+.room-btn {
+  padding:9px 18px; border-radius:8px; border:none; font-weight:bold; cursor:pointer; color:#fff; font-size:13px;
+}
+#host-btn { background:linear-gradient(135deg,#0ea5e9,#2563eb); }
+#join-btn { background:linear-gradient(135deg,#10b981,#059669); }
+#online-status { font-size:13px; color:#fde047; margin-top:8px; min-height:20px; }
+
+/* ── Coin & Level-Up Place ── */
+.coin-badge {
+  background:linear-gradient(135deg,#f59e0b,#d97706); color:#111;
+  padding:4px 12px; border-radius:20px; font-weight:900; font-size:13px;
+  box-shadow:0 0 12px rgba(245,158,11,.45);
+}
+#levelup-panel {
+  display:none; width:100%; max-width:1050px; margin-bottom:16px;
+  background:rgba(15,23,42,.72); border:1px solid rgba(250,204,21,.35);
+  border-radius:16px; padding:18px; text-align:center;
+}
+.lu-header { font-size:18px; font-weight:900; color:#fde047; margin-bottom:4px; }
+.lu-sub { font-size:12px; color:#cbd5e1; margin-bottom:14px; }
+.lu-grid { display:flex; gap:14px; flex-wrap:wrap; justify-content:center; }
+.lu-card {
+  width:184px; background:rgba(0,0,0,.45); border:1px solid rgba(255,255,255,.16);
+  border-radius:14px; padding:12px; text-align:center; display:flex; flex-direction:column; gap:6px;
+}
+.lu-card img {
+  width:84px; height:94px; object-fit:cover; object-position:top center;
+  border-radius:10px; margin:0 auto; border:2px solid rgba(255,255,255,.25);
+}
+.lu-stats { font-size:11px; color:#94a3b8; line-height:1.5; }
+.lu-stats b { color:#38bdf8; }
+.lu-btn {
+  padding:7px 8px; border:none; border-radius:8px; font-weight:900; font-size:11px;
+  cursor:pointer; color:#111; transition:transform .15s, opacity .15s;
+}
+.lu-btn:hover:not(:disabled) { transform:scale(1.03); }
+.lu-btn:disabled { opacity:.4; cursor:not-allowed; }
+.lu-btn-exp { background:linear-gradient(135deg,#fde047,#f59e0b); }
+.lu-btn-up  { background:linear-gradient(135deg,#38bdf8,#818cf8); color:#fff; }
+#lu-toast { min-height:22px; margin-top:12px; font-size:14px; font-weight:bold; color:#4ade80; }
+
+#s-start {
+  padding:13px 54px; font-size:20px; font-weight:900;
+  background:linear-gradient(135deg,#6600ff,#ff0066); color:#fff;
+  border:none; border-radius:50px; cursor:pointer; letter-spacing:3px;
+  box-shadow:0 0 28px rgba(102,0,255,.5); transition:all .25s;
+}
+#s-start:hover { transform:scale(1.05); box-shadow:0 0 44px rgba(102,0,255,.8); }
+.s-hint { margin-top:14px; color:rgba(255,255,255,.48); font-size:11px; text-align:center; line-height:1.9; }
+
+/* ── Win screen ── */
+#win { position:fixed; inset:0; background:rgba(0,0,0,.88); display:none; flex-direction:column; align-items:center; justify-content:center; z-index:100; }
+#w-img { width:130px; height:150px; object-fit:cover; object-position:top center; border-radius:14px; border:3px solid #ffaa00; box-shadow:0 0 30px #ffaa0088; margin-bottom:14px; display:none; }
+#w-title { font-size:56px; font-weight:900; color:#fff; text-shadow:0 0 40px #ffaa00; letter-spacing:3px; animation:wPulse 1s infinite alternate; }
+@keyframes wPulse { from{text-shadow:0 0 30px #ffaa00} to{text-shadow:0 0 70px #ff4400,0 0 110px #ff0000} }
+#w-sub { font-size:19px; color:rgba(255,200,100,.95); margin:10px 0 12px; }
+#w-exp { font-size:16px; color:#4ade80; font-weight:bold; margin-bottom:24px; text-align:center; line-height:1.6; }
+#w-retry { padding:11px 44px; font-size:17px; font-weight:bold; background:linear-gradient(135deg,#ff4400,#ff8800); color:#fff; border:none; border-radius:50px; cursor:pointer; transition:all .25s; }
+#w-retry:hover { transform:scale(1.06); }
+
+/* ── Domain bar ── */
+#domain-timer-bar {
+  position:fixed; bottom:116px; left:50%; transform:translateX(-50%);
+  width:0; height:5px; background:#bb33ff; border-radius:3px;
+  box-shadow:0 0 10px #aa00ff; opacity:0; transition:opacity .3s; z-index:16;
+}
+</style>
+</head>
+<body>
+
+<!-- ══ AUTH SCREEN ══ -->
+<div id="auth-screen">
+  <div class="auth-box">
+    <div class="auth-title">⚡ 주술회전 3D</div>
+    <div class="auth-sub">로그인 / 캐릭터 육성 &amp; 멀티대전</div>
+    <input id="auth-id" class="auth-input" type="text" placeholder="아이디 입력 (예: gojo123)" maxlength="16">
+    <input id="auth-pw" class="auth-input" type="password" placeholder="비밀번호 입력" maxlength="24">
+    <div class="auth-btns">
+      <button id="login-btn" class="auth-btn btn-login">로그인</button>
+      <button id="reg-btn" class="auth-btn btn-reg">회원가입</button>
+    </div>
+    <button id="guest-btn" class="btn-guest">게스트로 바로 시작 (임시 계정)</button>
+    <div id="auth-msg"></div>
+  </div>
+</div>
+
+<!-- ══ LOBBY / START SCREEN ══ -->
+<div id="start">
+  <div class="top-bar">
+    <div class="user-info">
+      <span class="user-badge" id="ui-username">👤 게스트</span>
+      <span class="coin-badge" id="ui-coins">🪙 0 코인</span>
+      <span id="ui-record">전적: 0승 0패</span>
+    </div>
+    <button id="logout-btn">로그아웃</button>
+  </div>
+
+  <div id="s-title">⚡ 주술회전 3D 대전 ⚡</div>
+
+  <div class="mode-tabs">
+    <button class="m-tab sel" data-mode="ai">🤖 AI 대전</button>
+    <button class="m-tab" data-mode="local2p">👥 로컬 2인 대전</button>
+    <button class="m-tab" data-mode="online">🌐 온라인 멀티</button>
+    <button class="m-tab" data-mode="levelup">🏋️ 레벨업 장소</button>
+  </div>
+
+  <div id="levelup-panel">
+    <div class="lu-header">🏋️ 주술 고전 수련장 (레벨업 장소)</div>
+    <div class="lu-sub">전투에서 얻은 코인으로 원하는 캐릭터를 수련하고 레벨업하세요!</div>
+    <div class="lu-grid" id="lu-grid"></div>
+    <div id="lu-toast"></div>
+  </div>
+
+  <div class="select-sections" id="select-sections">
+    <div class="sel-panel" id="p1-panel">
+      <div class="panel-title" id="p1-panel-title">🔵 내 캐릭터 선택 (레벨 반영)</div>
+      <div class="char-grid" id="p1-grid"></div>
+    </div>
+    <div class="sel-panel opp" id="opp-panel">
+      <div class="panel-title" id="opp-panel-title">🔴 싸울 상대 선택</div>
+      <div class="char-grid" id="opp-grid"></div>
+    </div>
+  </div>
+
+  <div class="diff-row" id="diff-row">
+    <button class="d-btn" data-d="easy">🌱 쉬움</button>
+    <button class="d-btn sel" data-d="normal">⚔️ 보통</button>
+    <button class="d-btn" data-d="hard">🔥 어려움</button>
+    <button class="d-btn" data-d="extreme">💀 극한</button>
+  </div>
+
+  <div id="online-panel">
+    <div style="font-size:14px;font-weight:bold;color:#38bdf8;">🌐 실시간 P2P 온라인 대전</div>
+    <div style="font-size:11px;color:#94a3b8;margin-top:4px;">방을 만들면 생성되는 코드를 친구(또는 다른 브라우저 탭)에 공유하세요!</div>
+    <div class="room-row">
+      <button class="room-btn" id="host-btn">방 만들기</button>
+      <input class="room-input" id="room-code-in" type="text" placeholder="방 코드 입력 (예: JJK-1234)">
+      <button class="room-btn" id="join-btn">참가하기</button>
+    </div>
+    <div id="online-status">대기 중...</div>
+  </div>
+
+  <button id="s-start">⚡ 전투 시작 ⚡</button>
+  <div class="s-hint" id="lobby-hint">
+    <b>P1 / 싱글:</b> WASD 이동 | Space 점프 | 좌클릭(또는 G) 펀치 | F 방어 | 1·2·3·4 기술 | 우클릭 드래그 화면회전<br>
+    <b>로컬 2P:</b> 방향키 이동 | 우Shift 점프 | J 펀치 | L 방어 | U·I·O·P 기술
+  </div>
+</div>
+
+<!-- ══ WIN ══ -->
+<div id="win">
+  <img id="w-img" src="" alt="">
+  <div id="w-title"></div>
+  <div id="w-sub"></div>
+  <div id="w-exp"></div>
+  <button id="w-retry">🏠 로비로 돌아가기</button>
+</div>
+
+<canvas id="cv"></canvas>
+
+<!-- ══ HUD ══ -->
+<div id="p1-wrap" class="hud-wrap">
+  <div class="hud-portrait"><img id="p1-img" src="" alt=""></div>
+  <div id="p1-hud" class="hud-block">
+    <div class="char-name"><span id="p1-name">—</span><span class="lv-badge" id="p1-lv">Lv.1</span></div>
+    <div class="bar-bg"><div class="bar-fill" id="p1-hp"></div></div>
+  </div>
+</div>
+
+<div id="timer-box">
+  <div id="timer">99</div>
+  <div id="cam-hint">우클릭 드래그: 화면 회전</div>
+</div>
+
+<div id="ai-wrap" class="hud-wrap">
+  <div class="hud-portrait"><img id="ai-img" src="" alt=""></div>
+  <div id="ai-hud" class="hud-block">
+    <div class="char-name"><span id="ai-name">🤖 AI</span><span class="lv-badge" id="ai-lv">Lv.1</span></div>
+    <div class="bar-bg"><div class="bar-fill" id="ai-hp"></div></div>
+  </div>
+</div>
+
+<!-- ══ Ability Bar ── -->
+<div id="ab-bar">
+  <div class="ab-slot" id="sl-punch">
+    <div class="ab-key">🖱️ 좌클릭 / G</div>
+    <div class="ab-name" id="an-punch">펀치</div>
+    <div class="ab-cd-txt" id="txt-punch">준비</div>
+    <div class="cd-track"><div class="cd-bar" id="cd-punch" style="width:100%"></div></div>
+  </div>
+  <div class="ab-slot" id="sl-ab1">
+    <div class="ab-key">1</div>
+    <div class="ab-name" id="an-ab1">능력1</div>
+    <div class="ab-cd-txt" id="txt-ab1">준비</div>
+    <div class="cd-track"><div class="cd-bar" id="cd-ab1" style="width:100%"></div></div>
+  </div>
+  <div class="ab-slot" id="sl-ab2">
+    <div class="ab-key">2</div>
+    <div class="ab-name" id="an-ab2">능력2</div>
+    <div class="ab-cd-txt" id="txt-ab2">준비</div>
+    <div class="cd-track"><div class="cd-bar" id="cd-ab2" style="width:100%"></div></div>
+  </div>
+  <div class="ab-slot" id="sl-main">
+    <div class="ab-key">3</div>
+    <div class="ab-name" id="an-main">주능력</div>
+    <div class="ab-cd-txt" id="txt-main">준비</div>
+    <div class="cd-track"><div class="cd-bar" id="cd-main" style="width:100%"></div></div>
+  </div>
+  <div class="ab-slot domain" id="sl-dom">
+    <div class="ab-key">4</div>
+    <div class="ab-name" id="an-dom">영역전개</div>
+    <div class="ab-cd-txt" id="txt-dom">준비</div>
+    <div class="cd-track"><div class="cd-bar" id="cd-dom" style="width:100%"></div></div>
+  </div>
+  <div class="ab-slot ready" style="border-color:rgba(56,189,248,.65);">
+    <div class="ab-key">F</div>
+    <div class="ab-name">방어<br>(유지)</div>
+    <div class="ab-cd-txt" style="color:#38bdf8;">상시</div>
+  </div>
+</div>
+
+<!-- ══ Cut-in Banner ── -->
+<div id="cutin">
+  <img id="cutin-img" src="" alt="">
+  <div id="cutin-info">
+    <div id="cutin-char"></div>
+    <div id="cutin-move"></div>
+  </div>
+</div>
+
+<div id="domain-timer-bar"></div>
+<div id="block-ind">🛡️ 방어중</div>
+<div id="announce"><div id="ann-text"></div><div id="ann-sub"></div></div>
+<div id="domain-overlay"></div>
+<div id="domain-name-el"></div>
+<div id="flash"></div>
+<div class="skill-pop" id="sp-p1"></div>
+<div class="skill-pop" id="sp-ai"></div>
+
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ══════════════════════════════════════════════
+// CHARACTER DATA
+// ══════════════════════════════════════════════
+const CHARS = [
+  {
+    id:'itadori', name:'이타도리 유지', emoji:'👊', img:'./images/itadori.png',
+    color:0x00cfff, skin:0xffccaa, hair:0xff99aa, cloth:0x1a1a3a, hood:0xcc2233,
+    domainName:'영역전개 「주술·센다이」', domainColor:0x00aaff, domainType:'itadori',
+    stats:{ spd:1.18, hp:105, atk:1.0 },
+    mv:{
+      punch:  { name:'체술 연타',            dmg:7,  rng:2.6, cd:0.32, col:0x00cfff, type:'melee' },
+      ab1:    { name:'경정권 (逕庭拳)',       dmg:13, rng:4.0, cd:2.2,  col:0x0088ff, type:'keiteiken' },
+      ab2:    { name:'만자차기 (卍蹴り)',     dmg:19, rng:4.5, cd:3.8,  col:0x0055ff, type:'aoe_kick' },
+      main:   { name:'흑섬 (黒閃)',           dmg:32, rng:4.0, cd:7.0,  col:0xff0033, type:'blackflash' },
+      domain: { name:'영역전개 「주술·센다이」', dmg:46, rng:999, cd:45,   col:0x00aaff, type:'domain' },
+    }
+  },
+  {
+    id:'gojo', name:'고조 사토루', emoji:'🌌', img:'./images/gojo.png',
+    color:0x66ccff, skin:0xffeedd, hair:0xffffff, cloth:0x111118, blindfold:true,
+    domainName:'영역전개 「무량공처」', domainColor:0x3355ff, domainType:'gojo',
+    stats:{ spd:1.02, hp:95, atk:1.12 },
+    mv:{
+      punch:  { name:'무하한 체술',          dmg:7,  rng:3.2, cd:0.38, col:0x88bbff, type:'melee' },
+      ab1:    { name:'술식 순전 「창(蒼)」',  dmg:14, rng:8.0, cd:2.4,  col:0x0088ff, type:'ao' },
+      ab2:    { name:'술식 반전 「혁(赫)」',  dmg:20, rng:7.5, cd:4.0,  col:0xff2244, type:'aka' },
+      main:   { name:'허식 「자(茈)」',       dmg:35, rng:12,  cd:8.0,  col:0xaa00ff, type:'murasaki' },
+      domain: { name:'영역전개 「무량공처」', dmg:48, rng:999, cd:45,   col:0x3355ff, type:'domain' },
+    }
+  },
+  {
+    id:'sukuna', name:'료멘 스쿠나', emoji:'👹', img:'./images/sukuna.png',
+    color:0xff3333, skin:0xffccb8, hair:0xff8899, cloth:0x2a0808, tattoos:true,
+    domainName:'영역전개 「복마어주자」', domainColor:0xcc0000, domainType:'sukuna',
+    stats:{ spd:1.06, hp:115, atk:1.12 },
+    mv:{
+      punch:  { name:'저주의 왕 체술',       dmg:8,  rng:2.8, cd:0.32, col:0xff4400, type:'melee' },
+      ab1:    { name:'해 (解)',              dmg:13, rng:9.0, cd:2.0,  col:0xffffff, type:'kai' },
+      ab2:    { name:'팔 (捌)',              dmg:21, rng:5.5, cd:3.8,  col:0xff1111, type:'hachi' },
+      main:   { name:'「푸가(竈·開)」',      dmg:35, rng:10,  cd:7.5,  col:0xff6600, type:'fuga' },
+      domain: { name:'영역전개 「복마어주자」', dmg:50, rng:999, cd:45,   col:0xcc0000, type:'domain' },
+    }
+  },
+  {
+    id:'megumi', name:'후시구로 메구미', emoji:'🐾', img:'./images/megumi.png',
+    color:0x44aaff, skin:0xffddcc, hair:0x111122, cloth:0x112233,
+    domainName:'영역전개 「감합암예정」', domainColor:0x0a1133, domainType:'megumi',
+    stats:{ spd:1.08, hp:100, atk:1.05 },
+    mv:{
+      punch:  { name:'체술·암검',            dmg:7,  rng:2.6, cd:0.35, col:0x3366cc, type:'melee' },
+      ab1:    { name:'옥견·혼 (玉犬·渾)',    dmg:14, rng:7.0, cd:2.2,  col:0x223355, type:'gyokuken' },
+      ab2:    { name:'누에 (鵺) 낙뢰',       dmg:19, rng:6.5, cd:3.8,  col:0xffdd22, type:'nue' },
+      main:   { name:'팔악검 이계신장 마허라', dmg:34, rng:6.0, cd:7.5,  col:0xffcc44, type:'mahoraga' },
+      domain: { name:'영역전개 「감합암예정」', dmg:47, rng:999, cd:45,   col:0x0a1133, type:'domain' },
+    }
+  },
+  {
+    id:'nobara', name:'쿠기사키 노바라', emoji:'🔨', img:'./images/nobara.png',
+    color:0xffaa00, skin:0xffccaa, hair:0xb85a20, cloth:0x1a1a28,
+    domainName:'추령주법·대공명(大共鳴)', domainColor:0xff6600, domainType:'nobara',
+    stats:{ spd:1.02, hp:98, atk:1.06 },
+    mv:{
+      punch:  { name:'망치 타격',            dmg:7,  rng:2.6, cd:0.36, col:0xffaa00, type:'melee' },
+      ab1:    { name:'추령주법「비녀(簪)」',  dmg:13, rng:8.0, cd:2.1,  col:0xff9900, type:'kanzashi' },
+      ab2:    { name:'추령주법「공명(共鳴)」', dmg:20, rng:14,  cd:4.0,  col:0xff4400, type:'tomonari' },
+      main:   { name:'흑섬·연속 공명',       dmg:33, rng:7.0, cd:7.0,  col:0xff0044, type:'blackflash' },
+      domain: { name:'추령주법·대공명(大共鳴)', dmg:45, rng:999, cd:45,   col:0xff6600, type:'domain' },
+    }
+  },
+];
+
+// ══════════════════════════════════════════════
+// AUTH & LEVEL-UP STORAGE SYSTEM
+// ══════════════════════════════════════════════
+const USERS_KEY = 'jjk_3d_users_v1';
+const LAST_KEY  = 'jjk_3d_last_user_v1';
+
+let currentUser = null; // { username, data }
+
+function loadAllUsers() {
+  try { return JSON.parse(localStorage.getItem(USERS_KEY) || '{}'); }
+  catch { return {}; }
+}
+function saveAllUsers(users) {
+  localStorage.setItem(USERS_KEY, JSON.stringify(users));
+}
+function defaultUserData(pw='') {
+  const chars = {};
+  CHARS.forEach(c => { chars[c.id] = { lv: 1, exp: 0 }; });
+  return { pw, coins: 100, wins: 0, losses: 0, chars };
+}
+function saveCurrentUser() {
+  if (!currentUser || currentUser.isGuest) return;
+  const users = loadAllUsers();
+  users[currentUser.username] = currentUser.data;
+  saveAllUsers(users);
+}
+function getCharProg(charId) {
+  if (!currentUser) return { lv:1, exp:0 };
+  if (!currentUser.data.chars[charId]) currentUser.data.chars[charId] = { lv:1, exp:0 };
+  return currentUser.data.chars[charId];
+}
+function expNeeded(lv) { return lv * 100; }
+
+function awardRewards(charId, expAmount, coinAmount, isWin) {
+  if (!currentUser) return { gainedExp:0, gainedCoins:0, leveledUp:false, oldLv:1, newLv:1 };
+  if (typeof currentUser.data.coins !== 'number') currentUser.data.coins = 0;
+  if (isWin === true) currentUser.data.wins++;
+  else if (isWin === false) currentUser.data.losses++;
+
+  currentUser.data.coins += coinAmount;
+  const prog = getCharProg(charId);
+  const oldLv = prog.lv;
+  prog.exp += expAmount;
+  while (prog.exp >= expNeeded(prog.lv)) {
+    prog.exp -= expNeeded(prog.lv);
+    prog.lv++;
+  }
+  saveCurrentUser();
+  return { gainedExp:expAmount, gainedCoins:coinAmount, leveledUp: prog.lv > oldLv, oldLv, newLv: prog.lv };
+}
+
+function trainCharWithCoins(charId, cost, expGain, instantLevelUp=false) {
+  if (!currentUser) return;
+  if (typeof currentUser.data.coins !== 'number') currentUser.data.coins = 0;
+  const toast = document.getElementById('lu-toast');
+  if (currentUser.data.coins < cost) {
+    toast.style.color = '#f87171';
+    toast.textContent = '❌ 코인이 부족합니다! 대전에서 승리해 코인을 모아보세요.';
+    return;
+  }
+  currentUser.data.coins -= cost;
+  const prog = getCharProg(charId);
+  const oldLv = prog.lv;
+  if (instantLevelUp) {
+    prog.lv++;
+    prog.exp = 0;
+  } else {
+    prog.exp += expGain;
+    while (prog.exp >= expNeeded(prog.lv)) {
+      prog.exp -= expNeeded(prog.lv);
+      prog.lv++;
+    }
+  }
+  saveCurrentUser();
+  const cObj = CHARS.find(x => x.id === charId);
+  toast.style.color = prog.lv > oldLv ? '#fde047' : '#4ade80';
+  toast.textContent = prog.lv > oldLv
+    ? `🎉 ${cObj.name} 레벨업! Lv.${oldLv} → Lv.${prog.lv} (체력·공격력 상승!)`
+    : `✨ ${cObj.name} 수련 완료! (+${expGain} EXP)`;
+  refreshLobbyUI();
+}
+
+function enterLobby(username, data, isGuest=false) {
+  if (typeof data.coins !== 'number') data.coins = 100;
+  currentUser = { username, data, isGuest };
+  if (!isGuest) localStorage.setItem(LAST_KEY, username);
+  document.getElementById('auth-screen').style.display = 'none';
+  document.getElementById('start').style.display = 'flex';
+  refreshLobbyUI();
+}
+
+document.getElementById('login-btn').onclick = () => {
+  const id = document.getElementById('auth-id').value.trim();
+  const pw = document.getElementById('auth-pw').value;
+  const msg = document.getElementById('auth-msg');
+  if (!id || !pw) { msg.textContent = '아이디와 비밀번호를 입력해주세요.'; return; }
+  const users = loadAllUsers();
+  if (!users[id]) { msg.textContent = '존재하지 않는 아이디입니다. 회원가입을 먼저 해주세요.'; return; }
+  if (users[id].pw !== pw) { msg.textContent = '비밀번호가 일치하지 않습니다.'; return; }
+  msg.textContent = '';
+  enterLobby(id, users[id], false);
+};
+
+document.getElementById('reg-btn').onclick = () => {
+  const id = document.getElementById('auth-id').value.trim();
+  const pw = document.getElementById('auth-pw').value;
+  const msg = document.getElementById('auth-msg');
+  if (id.length < 2 || pw.length < 2) { msg.textContent = '아이디와 비밀번호는 2글자 이상이어야 합니다.'; return; }
+  const users = loadAllUsers();
+  if (users[id]) { msg.textContent = '이미 존재하는 아이디입니다.'; return; }
+  users[id] = defaultUserData(pw);
+  saveAllUsers(users);
+  msg.textContent = '';
+  enterLobby(id, users[id], false);
+};
+
+document.getElementById('guest-btn').onclick = () => {
+  enterLobby('게스트', defaultUserData(''), true);
+};
+
+document.getElementById('logout-btn').onclick = () => {
+  localStorage.removeItem(LAST_KEY);
+  currentUser = null;
+  cleanupPeer();
+  document.getElementById('start').style.display = 'none';
+  document.getElementById('auth-screen').style.display = 'flex';
+};
+
+// Auto-login is called at the bottom after all state variables are initialized.
+
+// ══════════════════════════════════════════════
+// GLOBALS & LOBBY STATE
+// ══════════════════════════════════════════════
+let scene, camera, renderer, clock;
+let gameRunning = false, gameTime = 99;
+let timerInt = null;
+let gameMode = 'ai'; // 'ai' | 'local2p' | 'online'
+let p1CharIdx = 0, oppCharIdx = 2, difficulty = 'normal';
+let leftMouseHeld = false, rightMouseHeld = false;
+let lastMX = 0, lastMY = 0;
+let camYaw = 0, camPitch = 0.42, camZoom = 0;
+const keys = {};
+
+const DIFF = {
+  easy:    { think:1.6,  block:0.08, agg:0.22, domThr:0.05 },
+  normal:  { think:1.0,  block:0.18, agg:0.42, domThr:0.12 },
+  hard:    { think:0.6,  block:0.35, agg:0.62, domThr:0.22 },
+  extreme: { think:0.3,  block:0.55, agg:0.80, domThr:0.35 },
+};
+
+let arenaParticles, ambLight, purpleLight, skyMesh;
+let domActive = false, domTimer = 0, domMeshes = [], domInterval = null;
+const DOM_DUR = 8;
+let projectiles = [], vfx = [];
+
+// Online Multiplayer (PeerJS)
+let peer = null, conn = null;
+let netRole = null; // 'host' | 'guest'
+let guestInput = { mx:0, mz:0, jump:false, block:false, punch:false, ab1:false, ab2:false, main:false, domain:false };
+let netSyncInt = null;
+let remoteInfo = { charIdx: 2, lv: 1, name: '상대방' };
+let pendingGuest = { ab1:false, ab2:false, main:false, domain:false };
+
+function cleanupPeer() {
+  if (netSyncInt) { clearInterval(netSyncInt); netSyncInt = null; }
+  if (conn) { try{conn.close();}catch{} conn = null; }
+  if (peer) { try{peer.destroy();}catch{} peer = null; }
+  netRole = null;
+}
+
+// ══════════════════════════════════════════════
+// LOBBY UI
+// ══════════════════════════════════════════════
+function refreshLobbyUI() {
+  if (!currentUser) return;
+  if (typeof currentUser.data.coins !== 'number') currentUser.data.coins = 0;
+  document.getElementById('ui-username').textContent = (currentUser.isGuest ? '👤 게스트' : '👤 ' + currentUser.username);
+  document.getElementById('ui-coins').textContent    = `🪙 ${currentUser.data.coins.toLocaleString()} 코인`;
+  document.getElementById('ui-record').textContent   = `전적: ${currentUser.data.wins}승 ${currentUser.data.losses}패`;
+
+  const p1Grid  = document.getElementById('p1-grid');
+  const oppGrid = document.getElementById('opp-grid');
+  const luGrid  = document.getElementById('lu-grid');
+  p1Grid.innerHTML = '';
+  oppGrid.innerHTML = '';
+  luGrid.innerHTML = '';
+
+  CHARS.forEach((c, i) => {
+    const prog = getCharProg(c.id);
+    const need = expNeeded(prog.lv);
+    const pct = Math.min(100, Math.round(prog.exp / need * 100));
+    const bonusHp = Math.round(c.stats.hp + (prog.lv - 1) * 7);
+    const bonusAtk = Math.round((c.stats.atk * (1 + (prog.lv - 1) * 0.05)) * 100);
+    const lvUpCost = prog.lv * 90;
+
+    // P1 card
+    const c1 = document.createElement('div');
+    c1.className = 'c-card' + (i === p1CharIdx ? ' sel' : '');
+    c1.innerHTML = `
+      <span class="c-lv">Lv.${prog.lv}</span>
+      <div class="c-img-wrap"><img src="${c.img}" alt="${c.name}" onerror="this.style.display='none';this.parentNode.textContent='${c.emoji}'"></div>
+      <div class="c-name">${c.name}</div>
+      <div class="c-stat">HP ${bonusHp}</div>
+      <div class="c-exp-bar"><div class="c-exp-fill" style="width:${pct}%"></div></div>`;
+    c1.onclick = () => { p1CharIdx = i; refreshLobbyUI(); };
+    p1Grid.appendChild(c1);
+
+    // Opponent card
+    const c2 = document.createElement('div');
+    c2.className = 'c-card' + (i === oppCharIdx ? ' sel' : '');
+    c2.innerHTML = `
+      <div class="c-img-wrap"><img src="${c.img}" alt="${c.name}" onerror="this.style.display='none';this.parentNode.textContent='${c.emoji}'"></div>
+      <div class="c-name">${c.name}</div>
+      <div class="c-stat">${c.mv.main.name}</div>`;
+    c2.onclick = () => { oppCharIdx = i; refreshLobbyUI(); };
+    oppGrid.appendChild(c2);
+
+    // Level-Up Place card
+    const lu = document.createElement('div');
+    lu.className = 'lu-card';
+    lu.innerHTML = `
+      <img src="${c.img}" alt="${c.name}" onerror="this.style.display='none'">
+      <div style="font-size:14px;font-weight:900;color:#fff;">${c.name} <span style="color:#fbbf24;">Lv.${prog.lv}</span></div>
+      <div class="c-exp-bar"><div class="c-exp-fill" style="width:${pct}%"></div></div>
+      <div style="font-size:10px;color:#cbd5e1;">EXP ${prog.exp} / ${need}</div>
+      <div class="lu-stats">체력 <b>${bonusHp}</b> · 공격력 <b>${bonusAtk}%</b></div>
+      <button class="lu-btn lu-btn-exp" ${currentUser.data.coins < 50 ? 'disabled' : ''}>🪙 50 → +50 EXP 수련</button>
+      <button class="lu-btn lu-btn-up"  ${currentUser.data.coins < lvUpCost ? 'disabled' : ''}>🪙 ${lvUpCost} → 즉시 레벨업!</button>`;
+    const btns = lu.querySelectorAll('button');
+    btns[0].onclick = () => trainCharWithCoins(c.id, 50, 50, false);
+    btns[1].onclick = () => trainCharWithCoins(c.id, lvUpCost, 0, true);
+    luGrid.appendChild(lu);
+  });
+
+  // Mode visibility
+  const isLU = (gameMode === 'levelup');
+  document.getElementById('levelup-panel').style.display   = isLU ? 'block' : 'none';
+  document.getElementById('select-sections').style.display = isLU ? 'none' : 'flex';
+  document.getElementById('opp-panel').style.display       = (gameMode === 'online' || isLU) ? 'none' : 'block';
+  document.getElementById('diff-row').style.display        = (gameMode === 'ai') ? 'flex' : 'none';
+  document.getElementById('online-panel').style.display    = (gameMode === 'online') ? 'block' : 'none';
+  document.getElementById('s-start').style.display         = (gameMode === 'online' || isLU) ? 'none' : 'inline-block';
+
+  document.getElementById('p1-panel-title').textContent =
+    gameMode === 'local2p' ? '🔵 플레이어 1 캐릭터' : '🔵 내 캐릭터 선택 (레벨 반영)';
+  document.getElementById('opp-panel-title').textContent =
+    gameMode === 'local2p' ? '🔴 플레이어 2 캐릭터' : '🔴 싸울 상대 선택';
+}
+
+document.querySelectorAll('.m-tab').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.m-tab').forEach(b => b.classList.remove('sel'));
+    btn.classList.add('sel');
+    gameMode = btn.dataset.mode;
+    if (gameMode !== 'online') cleanupPeer();
+    refreshLobbyUI();
+  };
+});
+
+document.querySelectorAll('.d-btn').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('.d-btn').forEach(x => x.classList.remove('sel'));
+    b.classList.add('sel');
+    difficulty = b.dataset.d;
+  };
+});
+
+// ══════════════════════════════════════════════
+// ONLINE MULTIPLAYER (PeerJS)
+// ══════════════════════════════════════════════
+document.getElementById('host-btn').onclick = () => {
+  cleanupPeer();
+  const code = 'JJK-' + Math.floor(1000 + Math.random()*9000);
+  const st = document.getElementById('online-status');
+  st.textContent = '방 생성 중...';
+  peer = new Peer(code);
+  peer.on('open', id => {
+    netRole = 'host';
+    st.innerHTML = `✅ 방 생성 완료! 방 코드: <b style="font-size:18px;color:#38bdf8;">${id}</b> (상대 접속 대기중...)`;
+  });
+  peer.on('connection', c => {
+    conn = c;
+    st.textContent = '🔗 상대방 연결됨! 대전 준비 중...';
+    setupConnHandlers();
+  });
+  peer.on('error', err => { st.textContent = '❌ 연결 오류: ' + err.type; });
+};
+
+document.getElementById('join-btn').onclick = () => {
+  const targetCode = document.getElementById('room-code-in').value.trim().toUpperCase();
+  const st = document.getElementById('online-status');
+  if (!targetCode) { st.textContent = '방 코드를 입력해주세요.'; return; }
+  cleanupPeer();
+  st.textContent = '방 접속 중...';
+  peer = new Peer();
+  peer.on('open', () => {
+    netRole = 'guest';
+    conn = peer.connect(targetCode);
+    conn.on('open', () => {
+      st.textContent = '✅ 방 접속 성공! 대전 시작!';
+      setupConnHandlers();
+      const myProg = getCharProg(CHARS[p1CharIdx].id);
+      conn.send({ type:'hello', charIdx: p1CharIdx, lv: myProg.lv, name: currentUser ? currentUser.username : '게스트' });
+    });
+  });
+  peer.on('error', err => { st.textContent = '❌ 접속 실패: ' + err.type; });
+};
+
+function setupConnHandlers() {
+  conn.on('data', data => {
+    if (data.type === 'hello' && netRole === 'host') {
+      remoteInfo = { charIdx: data.charIdx, lv: data.lv, name: data.name };
+      const myProg = getCharProg(CHARS[p1CharIdx].id);
+      conn.send({ type:'start', hostCharIdx: p1CharIdx, hostLv: myProg.lv, hostName: currentUser ? currentUser.username : '방장', guestCharIdx: data.charIdx, guestLv: data.lv });
+      startGame(p1CharIdx, myProg.lv, data.charIdx, data.lv);
+    }
+    else if (data.type === 'start' && netRole === 'guest') {
+      remoteInfo = { charIdx: data.hostCharIdx, lv: data.hostLv, name: data.hostName };
+      startGame(data.hostCharIdx, data.hostLv, data.guestCharIdx, data.guestLv);
+    }
+    else if (data.type === 'input' && netRole === 'host') {
+      guestInput = data;
+    }
+    else if (data.type === 'state' && netRole === 'guest') {
+      applyRemoteState(data);
+    }
+    else if (data.type === 'fx' && netRole === 'guest') {
+      handleRemoteFX(data);
+    }
+    else if (data.type === 'end' && netRole === 'guest') {
+      endGame(data.reason, true);
+    }
+  });
+  conn.on('close', () => {
+    if (gameRunning) {
+      announce('연결 끊김', '상대방이 나갔습니다', 2500);
+      endGame('ko', true);
+    }
+  });
+}
+
+// ══════════════════════════════════════════════
+// THREE.JS & BRIGHT ARENA
+// ══════════════════════════════════════════════
+function initThree() {
+  const cv = document.getElementById('cv');
+  renderer = new THREE.WebGLRenderer({ canvas:cv, antialias:true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xaedbff);
+  scene.fog = new THREE.FogExp2(0xaedbff, 0.008);
+
+  camera = new THREE.PerspectiveCamera(56, innerWidth/innerHeight, 0.1, 300);
+  camera.position.set(0, 10, 22);
+  camera.lookAt(0, 2, 0);
+
+  clock = new THREE.Clock();
+  window.addEventListener('resize', () => {
+    camera.aspect = innerWidth/innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+}
+
+function buildArena() {
+  const floor = new THREE.Mesh(
+    new THREE.CircleGeometry(28, 72),
+    new THREE.MeshStandardMaterial({ color:0xdce3ec, roughness:.82, metalness:.06 })
+  );
+  floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
+
+  const lMat = new THREE.MeshBasicMaterial({ color:0x64748b });
+  for (let i=0; i<12; i++){
+    const a = (i/12)*Math.PI*2;
+    const pts = [new THREE.Vector3(0,.02,0), new THREE.Vector3(Math.cos(a)*26.8,.02,Math.sin(a)*26.8)];
+    scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, .05, 4), lMat));
+  }
+
+  const innerRing = new THREE.Mesh(
+    new THREE.TorusGeometry(13.5, .1, 8, 64),
+    new THREE.MeshStandardMaterial({ color:0x4f46e5, emissive:0x3730a3, emissiveIntensity:.45 })
+  );
+  innerRing.rotation.x = -Math.PI/2; innerRing.position.y = .04; scene.add(innerRing);
+
+  const outerRing = new THREE.Mesh(
+    new THREE.TorusGeometry(26.8, .22, 10, 80),
+    new THREE.MeshStandardMaterial({ color:0x3b82f6, emissive:0x1d4ed8, emissiveIntensity:.5 })
+  );
+  outerRing.rotation.x = -Math.PI/2; outerRing.position.y = .08; scene.add(outerRing);
+
+  for (let i=0; i<8; i++){
+    const a = (i/8)*Math.PI*2, px = Math.cos(a)*23.5, pz = Math.sin(a)*23.5;
+    const pillar = new THREE.Mesh(
+      new THREE.CylinderGeometry(.6, .75, 11, 10),
+      new THREE.MeshStandardMaterial({ color:0xcbd5e1, roughness:.75 })
+    );
+    pillar.position.set(px, 5.5, pz); pillar.castShadow = true; pillar.receiveShadow = true; scene.add(pillar);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(.42), new THREE.MeshBasicMaterial({ color:0x6366f1 }));
+    ball.position.set(px, 11.4, pz); scene.add(ball);
+    const pl = new THREE.PointLight(0x818cf8, 1.4, 14);
+    pl.position.set(px, 11.6, pz); scene.add(pl);
+  }
+
+  skyMesh = new THREE.Mesh(new THREE.SphereGeometry(160, 32, 32), new THREE.MeshBasicMaterial({ color:0x9bd0ff, side:THREE.BackSide }));
+  scene.add(skyMesh);
+
+  const pGeo = new THREE.BufferGeometry(), pArr = new Float32Array(500*3);
+  for(let i=0; i<500; i++){
+    pArr[i*3]   = (Math.random()-.5)*54;
+    pArr[i*3+1] = Math.random()*22;
+    pArr[i*3+2] = (Math.random()-.5)*54;
+  }
+  pGeo.setAttribute('position', new THREE.BufferAttribute(pArr, 3));
+  arenaParticles = new THREE.Points(pGeo, new THREE.PointsMaterial({ color:0x6366f1, size:.12, transparent:true, opacity:.45 }));
+  scene.add(arenaParticles);
+
+  ambLight = new THREE.AmbientLight(0xffffff, 1.25); scene.add(ambLight);
+  scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x94a3b8, 0.85));
+  const dir = new THREE.DirectionalLight(0xfffbeb, 1.55);
+  dir.position.set(14, 28, 12); dir.castShadow = true;
+  dir.shadow.camera.left = -30; dir.shadow.camera.right = 30;
+  dir.shadow.camera.top = 30; dir.shadow.camera.bottom = -30;
+  dir.shadow.mapSize.set(2048, 2048);
+  scene.add(dir);
+  purpleLight = new THREE.PointLight(0x6366f1, 1.2, 50); purpleLight.position.set(0, 14, 0); scene.add(purpleLight);
+}
+
+// ══════════════════════════════════════════════
+// CHARACTER MESH
+// ══════════════════════════════════════════════
+function buildMesh(c, side) {
+  const g = new THREE.Group();
+  const bMat = new THREE.MeshStandardMaterial({ color:c.cloth, roughness:.7 });
+  const sMat = new THREE.MeshStandardMaterial({ color:c.skin, roughness:.6 });
+  const hMat = new THREE.MeshStandardMaterial({ color:c.hair });
+
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(.4, 1.2, 8, 16), bMat);
+  body.position.y = 1.2; body.castShadow = true; g.add(body);
+
+  if (c.hood) {
+    const hood = new THREE.Mesh(new THREE.TorusGeometry(.36, .1, 8, 16), new THREE.MeshStandardMaterial({ color:c.hood }));
+    hood.rotation.x = Math.PI/2; hood.position.y = 1.85; g.add(hood);
+  }
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.32, 16, 16), sMat);
+  head.position.y = 2.3; head.castShadow = true; g.add(head);
+
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(.34, 16, 10), hMat);
+  hair.position.y = 2.47; hair.scale.set(1, .75, 1); g.add(hair);
+
+  if (c.blindfold) {
+    const bf = new THREE.Mesh(new THREE.CylinderGeometry(.33, .33, .14, 16), new THREE.MeshStandardMaterial({ color:0x050505 }));
+    bf.position.y = 2.33; g.add(bf);
+  } else {
+    [-0.12, 0.12].forEach(x => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(.055, 8, 8), new THREE.MeshBasicMaterial({ color:c.tattoos ? 0xff2222 : 0x111111 }));
+      eye.position.set(x, 2.33, .29); g.add(eye);
+    });
+  }
+
+  [-0.6, 0.6].forEach(x => {
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(.12, .7, 6, 8), bMat);
+    arm.position.set(x, 1.3, 0); arm.rotation.z = x>.5 ? -.3 : .3; g.add(arm);
+  });
+  [-0.22, 0.22].forEach(x => {
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(.14, .8, 6, 8), bMat);
+    leg.position.set(x, .4, 0); g.add(leg);
+  });
+
+  const auraMat = new THREE.MeshBasicMaterial({ color:c.color, transparent:true, opacity:.07, side:THREE.FrontSide });
+  const aura = new THREE.Mesh(new THREE.SphereGeometry(.95, 16, 16), auraMat);
+  aura.position.y = 1.3; g.add(aura);
+  const fLight = new THREE.PointLight(c.color, 1.5, 6); fLight.position.y = .15; g.add(fLight);
+
+  g.position.set(side===1 ? -7 : 7, 0, 0);
+  if (side===2) g.rotation.y = Math.PI;
+  scene.add(g);
+  return { group:g, aura, auraMat };
+}
+
+// ══════════════════════════════════════════════
+// EFFECTS
+// ══════════════════════════════════════════════
+function spawnHit(pos, color, n=10) {
+  for(let i=0; i<n; i++){
+    const m = new THREE.Mesh(new THREE.SphereGeometry(.08+Math.random()*.1, 6, 6), new THREE.MeshBasicMaterial({ color, transparent:true, opacity:1 }));
+    m.position.copy(pos).add(new THREE.Vector3((Math.random()-.5)*.7, 1.5+Math.random()*.5, (Math.random()-.5)*.7));
+    const v = new THREE.Vector3((Math.random()-.5)*7, Math.random()*6+2, (Math.random()-.5)*7);
+    scene.add(m); vfx.push({ m, v, life:.55, max:.55, ring:false });
+  }
+}
+
+function spawnRing(pos, color, scaleSpeed=18) {
+  const m = new THREE.Mesh(new THREE.TorusGeometry(.15, .1, 6, 32), new THREE.MeshBasicMaterial({ color, transparent:true, opacity:.9 }));
+  m.position.copy(pos); m.position.y = .5; m.rotation.x = -Math.PI/2;
+  scene.add(m); vfx.push({ m, v:new THREE.Vector3(), life:.75, max:.75, ring:true, scaleSpeed });
+}
+
+function spawnSlash(pos, color, count=3) {
+  for(let i=0; i<count; i++){
+    const m = new THREE.Mesh(new THREE.BoxGeometry(2.6, .07, .12), new THREE.MeshBasicMaterial({ color, transparent:true, opacity:.95 }));
+    m.position.copy(pos).add(new THREE.Vector3((Math.random()-.5)*1.5, 1.2+Math.random()*1.2, (Math.random()-.5)*1.5));
+    m.rotation.set(Math.random()*Math.PI, Math.random()*Math.PI, Math.random()*Math.PI);
+    scene.add(m); vfx.push({ m, v:new THREE.Vector3(0,0,0), life:.35, max:.35, ring:false });
+  }
+}
+
+function spawnBlackFlashVFX(pos) {
+  spawnHit(pos, 0x000000, 18); spawnHit(pos, 0xff0022, 24);
+  spawnRing(pos, 0xff0022, 24); spawnSlash(pos, 0xff0022, 6);
+}
+function spawnBurst(pos, color) { spawnHit(pos, color, 40); spawnRing(pos, color); }
+
+let cutinTimer = null;
+function showCutin(charData, moveName, accentColor) {
+  const el = document.getElementById('cutin');
+  const hex = '#' + (accentColor || charData.color).toString(16).padStart(6, '0');
+  document.getElementById('cutin-img').src = charData.img;
+  document.getElementById('cutin-char').textContent = charData.name;
+  document.getElementById('cutin-move').textContent = moveName;
+  el.style.color = hex; el.style.borderColor = hex;
+  el.classList.add('show');
+  clearTimeout(cutinTimer);
+  cutinTimer = setTimeout(() => el.classList.remove('show'), 1800);
+}
+
+// ══════════════════════════════════════════════
+// DOMAIN EXPANSION
+// ══════════════════════════════════════════════
+function activateDomain(caster, opponent, isRemote=false) {
+  if (domActive) return;
+  domActive = true; domTimer = DOM_DUR;
+  const charData = caster.cd;
+
+  const hex = '#' + charData.domainColor.toString(16).padStart(6,'0');
+  const ov = document.getElementById('domain-overlay');
+  ov.style.background = charData.domainType === 'gojo'
+    ? 'radial-gradient(ellipse at center, rgba(30,80,255,.28), rgba(5,0,30,.55))'
+    : `radial-gradient(ellipse at center, ${hex}25, ${hex}0c)`;
+  ov.style.opacity = '1';
+
+  const nd = document.getElementById('domain-name-el');
+  nd.textContent = charData.domainName;
+  nd.style.color = hex; nd.style.textShadow = `0 0 40px ${hex}`; nd.style.opacity = '1';
+  setTimeout(() => { nd.style.opacity = '0'; }, 3200);
+
+  showCutin(charData, charData.domainName, charData.domainColor);
+
+  ambLight.color.setHex(charData.domainColor); ambLight.intensity = 1.6;
+  purpleLight.color.setHex(charData.domainColor);
+  scene.background.setHex(0x050510);
+  scene.fog.color.setHex(charData.domainColor);
+  scene.fog.density = 0.018;
+  if (skyMesh) skyMesh.material.color.setHex(0x050510);
+
+  const ds = new THREE.Mesh(
+    new THREE.SphereGeometry(32, 32, 32),
+    new THREE.MeshBasicMaterial({ color:charData.domainColor, transparent:true, opacity:.06, side:THREE.BackSide })
+  );
+  scene.add(ds); domMeshes.push(ds);
+
+  if (charData.domainType === 'sukuna') {
+    const shrine = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.2, 6, 6), new THREE.MeshStandardMaterial({ color:0x330000, emissive:0x660000, emissiveIntensity:.7 }));
+    shrine.position.set(0, 3, 0); scene.add(shrine); domMeshes.push(shrine);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(3.2, 2.5, 6), new THREE.MeshStandardMaterial({ color:0x220000, emissive:0x880000, emissiveIntensity:.8 }));
+    roof.position.set(0, 7, 0); scene.add(roof); domMeshes.push(roof);
+  } else if (charData.domainType === 'megumi') {
+    const shadowPool = new THREE.Mesh(new THREE.CircleGeometry(27, 48), new THREE.MeshBasicMaterial({ color:0x02040a, transparent:true, opacity:.75 }));
+    shadowPool.rotation.x = -Math.PI/2; shadowPool.position.y = .06;
+    scene.add(shadowPool); domMeshes.push(shadowPool);
+  }
+
+  spawnBurst(opponent.pos.clone(), charData.domainColor);
+  flashScreen(charData.domainColor, .65);
+  const dtb = document.getElementById('domain-timer-bar');
+  dtb.style.width = '280px'; dtb.style.opacity = '1';
+
+  if (isRemote) return;
+
+  opponent.stunTime = charData.domainType === 'gojo' ? 3.5 : 1.5;
+  let tick = 0;
+  domInterval = setInterval(() => {
+    tick++;
+    if (!domActive || tick > DOM_DUR) { clearInterval(domInterval); return; }
+    const dPerTick = (charData.mv.domain.dmg * caster.atkMult) / DOM_DUR;
+    opponent.takeDmg(dPerTick, charData.color, false);
+    if (charData.domainType === 'sukuna') spawnSlash(opponent.pos.clone(), 0xff2222, 5);
+    else spawnHit(opponent.pos.clone(), charData.domainColor, 5);
+  }, 1000);
+}
+
+function deactivateDomain() {
+  if (!domActive) return;
+  domActive = false; clearInterval(domInterval);
+  document.getElementById('domain-overlay').style.opacity = '0';
+  document.getElementById('domain-timer-bar').style.opacity = '0';
+  ambLight.color.setHex(0xffffff); ambLight.intensity = 1.25;
+  purpleLight.color.setHex(0x6366f1);
+  scene.background.setHex(0xaedbff);
+  scene.fog.color.setHex(0xaedbff);
+  scene.fog.density = 0.008;
+  if (skyMesh) skyMesh.material.color.setHex(0x9bd0ff);
+  domMeshes.forEach(m => scene.remove(m)); domMeshes = [];
+}
+
+// ══════════════════════════════════════════════
+// PLAYER CLASS (레벨 스탯 & 쿨타임 적용)
+// ══════════════════════════════════════════════
+class Player {
+  constructor(cd, side, lv=1) {
+    this.cd = cd; this.side = side; this.lv = lv;
+    this.maxHP = Math.round(cd.stats.hp + (lv - 1) * 7);
+    this.hp = this.maxHP;
+    this.atkMult = cd.stats.atk * (1 + (lv - 1) * 0.05);
+    this.spdMult = cd.stats.spd * (1 + Math.min(0.25, (lv - 1) * 0.015));
+
+    this.vel = new THREE.Vector3();
+    this.onGround = true;
+    this.isBlocking = false;
+    this.stunTime = 0;
+    this.isAttacking = false;
+    this.dead = false;
+    this.ARadius = 25.5;
+    this.cds = { punch:0, ab1:0, ab2:0, main:0, domain:0 };
+    const md = buildMesh(cd, side);
+    this.mesh = md.group; this.aura = md.aura; this.auraMat = md.auraMat;
+  }
+  get pos() { return this.mesh.position; }
+
+  update(dt, opp) {
+    if (this.dead) return;
+    for (const k in this.cds) this.cds[k] = Math.max(0, this.cds[k] - dt);
+    this.stunTime = Math.max(0, this.stunTime - dt);
+
+    this.vel.y -= 14*dt;
+    this.vel.x *= .72; this.vel.z *= .72;
+    this.pos.add(this.vel.clone().multiplyScalar(dt));
+    if (this.pos.y <= 0) { this.pos.y = 0; this.vel.y = 0; this.onGround = true; }
+
+    const fd = Math.sqrt(this.pos.x**2 + this.pos.z**2);
+    if (fd > this.ARadius) { const f = this.ARadius/fd; this.pos.x *= f; this.pos.z *= f; }
+
+    const dx = opp.pos.x - this.pos.x, dz = opp.pos.z - this.pos.z;
+    this.mesh.rotation.y = Math.atan2(dx, dz);
+
+    this.aura.scale.setScalar(1 + .08*Math.sin(Date.now()*.003));
+    this.auraMat.opacity = this.isBlocking ? .26 : (.06 + (1 - this.hp/this.maxHP)*.14);
+  }
+
+  attack(type, opp) {
+    const mv = this.cd.mv[type];
+    if (!mv) return false;
+    if (this.cds[type] > 0) return false;
+    if (this.isBlocking) return false;
+    if (type !== 'punch' && this.stunTime > 0) return false;
+
+    this.cds[type] = mv.cd;
+    this.isAttacking = true;
+    setTimeout(() => { this.isAttacking = false; }, 280);
+
+    showSkill(this.side===1 ? 'p1' : 'ai', mv.name);
+    if (netRole === 'host' && conn && conn.open) {
+      conn.send({ type:'fx', who:this.side, moveType:type });
+    }
+
+    const dist = this.pos.distanceTo(opp.pos);
+    const dir = opp.pos.clone().sub(this.pos).normalize();
+    const dmg = mv.dmg * this.atkMult;
+
+    switch (mv.type) {
+      case 'domain': activateDomain(this, opp); break;
+      case 'melee':
+        spawnHit(this.pos.clone(), mv.col, 6);
+        if (dist < mv.rng) opp.takeDmg(dmg, this.cd.color, true);
+        break;
+      case 'keiteiken':
+        spawnHit(this.pos.clone(), mv.col, 10);
+        this.vel.add(dir.clone().multiplyScalar(6));
+        setTimeout(() => {
+          if (this.pos.distanceTo(opp.pos) < mv.rng*1.2) {
+            opp.takeDmg(dmg*0.5, this.cd.color, true);
+            setTimeout(() => {
+              if (!opp.dead) { spawnHit(opp.pos.clone(), 0x00ffff, 14); opp.takeDmg(dmg*0.6, 0x00ffff, false); }
+            }, 350);
+          }
+        }, 140);
+        break;
+      case 'aoe_kick':
+        spawnRing(this.pos.clone(), mv.col, 20);
+        if (dist < mv.rng) { opp.takeDmg(dmg, this.cd.color, true); opp.vel.add(dir.clone().multiplyScalar(6)); }
+        break;
+      case 'blackflash':
+        showCutin(this.cd, mv.name, 0xff0033); flashScreen(0x220000, .45); showCT(mv.name, 0xff0033);
+        this.vel.add(dir.clone().multiplyScalar(7));
+        setTimeout(() => {
+          if (this.pos.distanceTo(opp.pos) < mv.rng*1.3) { spawnBlackFlashVFX(opp.pos.clone()); opp.takeDmg(dmg, 0xff0033, false); }
+          else spawnBlackFlashVFX(this.pos.clone().add(dir.clone().multiplyScalar(2)));
+        }, 180);
+        break;
+      case 'ao': fireProj(this.pos.clone(), dir, mv.col, .36, 7.5, dmg, this.side, false, 'pull'); break;
+      case 'aka': spawnBurst(this.pos.clone(), mv.col); fireProj(this.pos.clone(), dir, mv.col, .32, 10, dmg, this.side, true, 'push'); break;
+      case 'murasaki':
+        showCutin(this.cd, mv.name, 0xaa00ff); flashScreen(0xaa00ff, .4); showCT(mv.name, 0xaa00ff);
+        fireProj(this.pos.clone(), dir, 0xaa00ff, .75, 9, dmg, this.side, true, 'heavy'); break;
+      case 'kai':
+        for (let k=0; k<3; k++) setTimeout(() => { if (!this.dead) fireProj(this.pos.clone(), dir, 0xffffff, .24, 11, dmg/3, this.side, false, 'slash'); }, k*110);
+        break;
+      case 'hachi':
+        showCT(mv.name, 0xff1111);
+        if (dist < mv.rng) { spawnSlash(opp.pos.clone(), 0xff1111, 7); opp.takeDmg(dmg, 0xff1111, false); }
+        else spawnSlash(this.pos.clone().add(dir.clone().multiplyScalar(2.5)), 0xff1111, 5);
+        break;
+      case 'fuga':
+        showCutin(this.cd, mv.name, 0xff6600); flashScreen(0xff4400, .4); showCT(mv.name, 0xff6600);
+        fireProj(this.pos.clone(), dir, 0xff6600, .48, 9.5, dmg, this.side, true, 'fire'); break;
+      case 'gyokuken': fireProj(this.pos.clone(), dir, 0x223366, .35, 9, dmg, this.side, false, 'normal'); break;
+      case 'nue':
+        spawnBurst(opp.pos.clone(), 0xffdd22); showCT(mv.name, 0xffdd22);
+        if (dist < mv.rng) { opp.takeDmg(dmg, 0xffdd22, true); opp.stunTime = Math.max(opp.stunTime, 0.8); }
+        break;
+      case 'mahoraga':
+        showCutin(this.cd, mv.name, 0xffcc44); flashScreen(0xffcc44, .35); showCT(mv.name, 0xffcc44);
+        spawnRing(this.pos.clone(), 0xffcc44, 24);
+        if (dist < mv.rng) { spawnBurst(opp.pos.clone(), 0xffcc44); opp.takeDmg(dmg, 0xffcc44, false); }
+        break;
+      case 'kanzashi':
+        for (let k=-1; k<=1; k++) {
+          const angled = dir.clone().applyAxisAngle(new THREE.Vector3(0,1,0), k*0.16);
+          fireProj(this.pos.clone(), angled, 0xff9900, .18, 9, dmg/2.5, this.side, false, 'normal');
+        }
+        break;
+      case 'tomonari':
+        showCT(mv.name, 0xff4400); spawnBurst(opp.pos.clone(), 0xff4400); opp.takeDmg(dmg, 0xff4400, false); break;
+    }
+    return true;
+  }
+
+  takeDmg(amount, color, canBlock) {
+    if (this.dead) return;
+    let d = amount;
+    const blocked = this.isBlocking && canBlock;
+    if (blocked) d *= .28;
+    this.hp = Math.max(0, this.hp - d);
+    if (!blocked) this.stunTime = Math.max(this.stunTime, .2);
+    const kbDir = this.pos.clone().sub(game.opp(this).pos).normalize();
+    this.vel.add(kbDir.multiplyScalar(blocked ? 1.0 : 2.5));
+    if (!blocked) this.vel.y = 2;
+    spawnHit(this.pos.clone(), color, 7);
+    showDmg(Math.round(d), this.side, color, blocked);
+    if (this.hp <= 0) { this.hp = 0; this.dead = true; }
+    updateHUD();
+  }
+}
+
+function fireProj(from, dir, color, size, spd, dmg, owner, heavy, fxType='normal') {
+  let geo = new THREE.SphereGeometry(size, 12, 12);
+  if (fxType === 'slash') geo = new THREE.BoxGeometry(size*4, .12, size);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color }));
+  m.position.copy(from); m.position.y += 1.4;
+  if (heavy) {
+    for (let i=0; i<3; i++) {
+      const r = new THREE.Mesh(new THREE.TorusGeometry(size*(1.6+i*0.6), .05, 6, 20), new THREE.MeshBasicMaterial({ color, transparent:true, opacity:.45/(i+1) }));
+      r.rotation.x = Math.PI/2; m.add(r);
+    }
+  }
+  const pl = new THREE.PointLight(color, 2, 6); m.add(pl);
+  scene.add(m);
+  projectiles.push({ m, dir:dir.clone().normalize(), spd, dmg, owner, life:5, heavy, fxType });
+}
+
+// ══════════════════════════════════════════════
+// AI CONTROLLER
+// ══════════════════════════════════════════════
+class AI {
+  constructor(player) { this.p = player; this.state = 'APPROACH'; this.think = 0; this.blockT = 0; }
+  update(dt, opp) {
+    if (this.p.dead || this.p.stunTime > 0) return;
+    this.think += dt;
+    const diff = DIFF[difficulty];
+    if (this.blockT > 0) { this.blockT -= dt; this.p.isBlocking = this.blockT > 0; }
+    if (this.think >= diff.think + Math.random()*.1) { this.think = 0; this.decide(opp, diff); }
+    this.exec(dt, opp, diff);
+  }
+  decide(opp, diff) {
+    const dist = this.p.pos.distanceTo(opp.pos), myHP = this.p.hp / this.p.maxHP;
+    if (this.p.cds.domain<=0 && !domActive && (myHP<diff.domThr || Math.random()<diff.agg*.05)) { this.state = 'DOMAIN'; return; }
+    if (dist<4.5 && opp.isAttacking && Math.random()<diff.block) { this.state = 'BLOCK'; return; }
+    if (myHP<.15 && Math.random()<.45) { this.state = 'RETREAT'; return; }
+    if (dist<8 && Math.random()<diff.agg) { this.state = 'ATTACK'; return; }
+    this.state = dist<8.5 ? 'ATTACK' : 'APPROACH';
+  }
+  exec(dt, opp) {
+    const dist = this.p.pos.distanceTo(opp.pos), dir = opp.pos.clone().sub(this.p.pos).normalize(), p = this.p;
+    if (this.state === 'APPROACH') { p.isBlocking = false; p.vel.x += dir.x * p.spdMult * 2.4; p.vel.z += dir.z * p.spdMult * 2.4; }
+    else if (this.state === 'RETREAT') { p.isBlocking = false; p.vel.x += -dir.x * p.spdMult * 2.0; p.vel.z += -dir.z * p.spdMult * 2.0; if (p.cds.ab1<=0) p.attack('ab1', opp); }
+    else if (this.state === 'ATTACK') {
+      p.isBlocking = false;
+      if (dist > 3.5) { p.vel.x += dir.x * p.spdMult * 2.0; p.vel.z += dir.z * p.spdMult * 2.0; }
+      else { p.vel.x += dir.z * p.spdMult * 1.0; p.vel.z += -dir.x * p.spdMult * 1.0; }
+      if (p.cds.main<=0 && dist<8 && Math.random()<.25) p.attack('main', opp);
+      else if (p.cds.ab2<=0 && dist<8 && Math.random()<.38) p.attack('ab2', opp);
+      else if (p.cds.ab1<=0 && dist<8 && Math.random()<.5) p.attack('ab1', opp);
+      else if (p.cds.punch<=0 && dist<3.4) p.attack('punch', opp);
+    } else if (this.state === 'BLOCK') { p.isBlocking = true; this.blockT = .45 + Math.random()*.3; this.state = 'ATTACK'; }
+    else if (this.state === 'DOMAIN') { p.isBlocking = false; p.attack('domain', opp); this.state = 'APPROACH'; }
+  }
+}
+
+// ══════════════════════════════════════════════
+// GAME & REMOTE SYNC
+// ══════════════════════════════════════════════
+const game = { player:null, ai:null, aiCtrl:null, opp(p){ return p===this.player ? this.ai : this.player; } };
+
+function applyRemoteState(s) {
+  const p1 = game.player, p2 = game.ai;
+  if (!p1 || !p2) return;
+  p1.pos.set(s.p1.x, s.p1.y, s.p1.z); p1.mesh.rotation.y = s.p1.ry;
+  if (s.p1.hp < p1.hp) showDmg(Math.round(p1.hp - s.p1.hp), 1, p2.cd.color, s.p1.blk);
+  p1.hp = s.p1.hp; p1.isBlocking = s.p1.blk;
+
+  p2.pos.set(s.p2.x, s.p2.y, s.p2.z); p2.mesh.rotation.y = s.p2.ry;
+  if (s.p2.hp < p2.hp) showDmg(Math.round(p2.hp - s.p2.hp), 2, p1.cd.color, s.p2.blk);
+  p2.hp = s.p2.hp; p2.isBlocking = s.p2.blk;
+
+  if (s.p2Cds) p2.cds = s.p2Cds;
+  gameTime = s.time;
+  document.getElementById('timer').textContent = gameTime;
+  if (domActive && !s.dom) deactivateDomain();
+  updateHUD();
+}
+
+function handleRemoteFX(fx) {
+  const caster = fx.who === 1 ? game.player : game.ai;
+  const target = fx.who === 1 ? game.ai : game.player;
+  if (!caster || !target) return;
+  const mv = caster.cd.mv[fx.moveType];
+  if (!mv) return;
+  showSkill(fx.who === 1 ? 'p1' : 'ai', mv.name);
+  if (mv.type === 'domain') activateDomain(caster, target, true);
+  else if (mv.type === 'blackflash') { showCutin(caster.cd, mv.name, 0xff0033); spawnBlackFlashVFX(target.pos.clone()); }
+  else if (mv.type === 'murasaki' || mv.type === 'fuga' || mv.type === 'mahoraga') { showCutin(caster.cd, mv.name, mv.col); spawnBurst(caster.pos.clone(), mv.col); }
+  else spawnHit(caster.pos.clone(), mv.col, 8);
+}
+
+// ══════════════════════════════════════════════
+// HUD
+// ══════════════════════════════════════════════
+function updateHUD() {
+  const p = game.player, a = game.ai;
+  if (!p || !a) return;
+  document.getElementById('p1-hp').style.width = (p.hp/p.maxHP*100) + '%';
+  document.getElementById('ai-hp').style.width = (a.hp/a.maxHP*100) + '%';
+
+  // 내가 조종하는 캐릭터의 스킬 바 표시 (온라인 Guest일 경우 P2 기준)
+  const me = (gameMode === 'online' && netRole === 'guest') ? a : p;
+
+  const cdMap = {
+    punch:  { bar:'cd-punch', slot:'sl-punch', txt:'txt-punch' },
+    ab1:    { bar:'cd-ab1',   slot:'sl-ab1',   txt:'txt-ab1'   },
+    ab2:    { bar:'cd-ab2',   slot:'sl-ab2',   txt:'txt-ab2'   },
+    main:   { bar:'cd-main',  slot:'sl-main',  txt:'txt-main'  },
+    domain: { bar:'cd-dom',   slot:'sl-dom',   txt:'txt-dom'   },
+  };
+  for (const [k, ids] of Object.entries(cdMap)) {
+    const mv = me.cd.mv[k]; if (!mv) continue;
+    const cd = me.cds[k], maxCd = mv.cd;
+    const pct = (maxCd>0 ? Math.max(0, 1 - cd/maxCd) : 1) * 100;
+    const bar = document.getElementById(ids.bar); if (bar) bar.style.width = pct + '%';
+    const slot = document.getElementById(ids.slot);
+    const txt = document.getElementById(ids.txt);
+    if (slot) { slot.classList.toggle('ready', cd <= 0); slot.classList.toggle('oncd', cd > 0); }
+    if (txt)  txt.textContent = cd > 0 ? cd.toFixed(1) + '초' : '사용 가능';
+  }
+  document.getElementById('block-ind').classList.toggle('show', me.isBlocking);
+  if (domActive) document.getElementById('domain-timer-bar').style.width = (domTimer/DOM_DUR*280) + 'px';
+}
+
+function setupAbBar(c) {
+  document.getElementById('an-punch').textContent = c.mv.punch.name;
+  document.getElementById('an-ab1').textContent   = c.mv.ab1.name;
+  document.getElementById('an-ab2').textContent   = c.mv.ab2.name;
+  document.getElementById('an-main').textContent  = c.mv.main.name;
+  document.getElementById('an-dom').textContent   = c.domainName;
+}
+
+// ══════════════════════════════════════════════
+// UI HELPERS
+// ══════════════════════════════════════════════
+function announce(text, sub, dur=2000) {
+  const el = document.getElementById('announce');
+  document.getElementById('ann-text').textContent = text;
+  document.getElementById('ann-sub').textContent = sub;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), dur);
+}
+function flashScreen(color, opacity=.35) {
+  const el = document.getElementById('flash');
+  el.style.background = '#' + color.toString(16).padStart(6,'0');
+  el.style.opacity = opacity;
+  setTimeout(() => { el.style.opacity = '0'; }, 220);
+}
+function showCT(name, color) {
+  const el = document.createElement('div'); el.className = 'ct-pop';
+  const h = '#' + color.toString(16).padStart(6,'0');
+  el.textContent = name; el.style.color = h; el.style.textShadow = `0 0 20px ${h}`;
+  document.body.appendChild(el); setTimeout(() => el.remove(), 1600);
+}
+function showDmg(amount, side, color, blocked) {
+  const el = document.createElement('div'); el.className = 'dmg';
+  el.textContent = (blocked ? '🛡️ ' : '－') + amount;
+  el.style.color = blocked ? '#88aaff' : '#' + color.toString(16).padStart(6,'0');
+  el.style.left = (side===1 ? 65 : 22) + '%';
+  el.style.top  = (26 + Math.random()*18) + '%';
+  document.body.appendChild(el); setTimeout(() => el.remove(), 950);
+}
+function showSkill(who, name) {
+  const el = document.getElementById('sp-' + who);
+  el.textContent = name; el.style.opacity = '1';
+  setTimeout(() => { el.style.opacity = '0'; }, 1400);
+}
+
+// ══════════════════════════════════════════════
+// START & END GAME
+// ══════════════════════════════════════════════
+function startGame(c1Idx=p1CharIdx, lv1=null, c2Idx=oppCharIdx, lv2=1) {
+  document.getElementById('start').style.display = 'none';
+  document.getElementById('win').style.display = 'none';
+
+  if (scene) { while(scene.children.length) scene.remove(scene.children[0]); }
+  projectiles = []; vfx = []; domActive = false; domMeshes = [];
+  camYaw = 0; camPitch = 0.42; camZoom = 0;
+  if (timerInt) clearInterval(timerInt);
+  if (domInterval) clearInterval(domInterval);
+  if (netSyncInt) clearInterval(netSyncInt);
+
+  initThree(); buildArena();
+
+  const pChar = CHARS[c1Idx], aChar = CHARS[c2Idx];
+  const p1Lv = lv1 ?? getCharProg(pChar.id).lv;
+  const p2Lv = (gameMode === 'ai') ? Math.max(1, p1Lv) : lv2;
+
+  document.getElementById('p1-name').textContent = (gameMode==='online' && netRole==='guest') ? remoteInfo.name + ' · ' + pChar.name : pChar.name;
+  document.getElementById('p1-lv').textContent   = 'Lv.' + p1Lv;
+  document.getElementById('ai-name').textContent = (gameMode==='ai' ? '🤖 ' : (gameMode==='online' && netRole==='host' ? remoteInfo.name + ' · ' : 'P2 · ')) + aChar.name;
+  document.getElementById('ai-lv').textContent   = 'Lv.' + p2Lv;
+  document.getElementById('p1-img').src = pChar.img;
+  document.getElementById('ai-img').src = aChar.img;
+
+  game.player = new Player(pChar, 1, p1Lv);
+  game.ai     = new Player(aChar, 2, p2Lv);
+  game.aiCtrl = (gameMode === 'ai') ? new AI(game.ai) : null;
+
+  setupAbBar((gameMode === 'online' && netRole === 'guest') ? aChar : pChar);
+
+  gameRunning = true; gameTime = 99;
+  document.getElementById('timer').textContent = '99';
+  document.getElementById('timer').classList.remove('low');
+
+  if (gameMode !== 'online' || netRole === 'host') {
+    timerInt = setInterval(() => {
+      if (!gameRunning) return;
+      gameTime = Math.max(0, gameTime-1);
+      const te = document.getElementById('timer');
+      te.textContent = gameTime;
+      if (gameTime <= 10) te.classList.add('low');
+      if (gameTime <= 0) endGame('time');
+    }, 1000);
+  }
+
+  // 온라인 동기화 루프 (30fps)
+  if (gameMode === 'online' && conn) {
+    netSyncInt = setInterval(() => {
+      if (!gameRunning || !conn || !conn.open) return;
+      if (netRole === 'host') {
+        conn.send({
+          type:'state', time:gameTime, dom:domActive,
+          p1:{ x:game.player.pos.x, y:game.player.pos.y, z:game.player.pos.z, ry:game.player.mesh.rotation.y, hp:game.player.hp, blk:game.player.isBlocking },
+          p2:{ x:game.ai.pos.x, y:game.ai.pos.y, z:game.ai.pos.z, ry:game.ai.mesh.rotation.y, hp:game.ai.hp, blk:game.ai.isBlocking },
+          p2Cds: game.ai.cds
+        });
+      } else {
+        const fwd = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+        const rgt = new THREE.Vector3( Math.cos(camYaw), 0, -Math.sin(camYaw));
+        const mv = new THREE.Vector3();
+        if (keys['KeyW']) mv.add(fwd); if (keys['KeyS']) mv.sub(fwd);
+        if (keys['KeyD']) mv.add(rgt); if (keys['KeyA']) mv.sub(rgt);
+        if (mv.length() > 0) mv.normalize();
+        conn.send({
+          type:'input', mx:mv.x, mz:mv.z, jump:!!keys['Space'], block:!!keys['KeyF'],
+          punch:!!(leftMouseHeld || keys['KeyG']),
+          ab1:pendingGuest.ab1, ab2:pendingGuest.ab2, main:pendingGuest.main, domain:pendingGuest.domain
+        });
+        pendingGuest.ab1 = pendingGuest.ab2 = pendingGuest.main = pendingGuest.domain = false;
+      }
+    }, 33);
+  }
+
+  updateHUD();
+  announce('시작!', 'FIGHT!', 1500);
+  if (!animLooping) { animLooping = true; animate(); }
+}
+
+function endGame(reason, fromRemote=false) {
+  if (!gameRunning) return;
+  gameRunning = false;
+  clearInterval(timerInt);
+  if (netSyncInt) { clearInterval(netSyncInt); netSyncInt = null; }
+  deactivateDomain();
+
+  if (gameMode === 'online' && netRole === 'host' && !fromRemote && conn && conn.open) {
+    conn.send({ type:'end', reason });
+  }
+
+  const p1Won = reason === 'time' ? (game.player.hp > game.ai.hp) : game.ai.dead;
+  const draw  = reason === 'time' && Math.round(game.player.hp) === Math.round(game.ai.hp);
+  const iAmP2 = (gameMode === 'online' && netRole === 'guest');
+  const iWon  = draw ? null : (iAmP2 ? !p1Won : p1Won);
+
+  let title, sub, winImg = '';
+  if (draw) { title = '무승부'; sub = '막상막하의 대결!'; }
+  else if (p1Won) { title = game.player.cd.name + ' 승리!'; sub = reason==='time' ? '시간 초과 판정승!' : '상대를 격파했습니다!'; winImg = game.player.cd.img; }
+  else { title = game.ai.cd.name + ' 승리!'; sub = reason==='time' ? '시간 초과 판정승!' : '상대를 격파했습니다!'; winImg = game.ai.cd.img; }
+
+  // 경험치, 코인 및 레벨업 처리
+  const myCharId = CHARS[p1CharIdx].id;
+  let expTxt = '';
+  if (gameMode !== 'local2p') {
+    const gainedExp   = draw ? 35 : (iWon ? (gameMode==='online' ? 95 : 65) : 25);
+    const gainedCoins = draw ? 50 : (iWon ? (gameMode==='online' ? 180 : 100) : 30);
+    const res = awardRewards(myCharId, gainedExp, gainedCoins, draw ? null : iWon);
+    expTxt = `✨ ${CHARS[p1CharIdx].name} +${res.gainedExp} EXP &nbsp;|&nbsp; <span style="color:#fbbf24;">🪙 +${res.gainedCoins} 코인</span>`;
+    if (res.leveledUp) {
+      expTxt += `<br><span style="color:#fde047;font-size:20px;">🎉 LEVEL UP! Lv.${res.oldLv} → Lv.${res.newLv} (체력·공격력 상승!)</span>`;
+    }
+  } else {
+    expTxt = '로컬 2인 대전 완료!';
+  }
+
+  setTimeout(() => {
+    const wImgEl = document.getElementById('w-img');
+    if (winImg) { wImgEl.src = winImg; wImgEl.style.display = 'block'; }
+    else wImgEl.style.display = 'none';
+    document.getElementById('win').style.display = 'flex';
+    document.getElementById('w-title').textContent = title;
+    document.getElementById('w-sub').textContent = sub;
+    document.getElementById('w-exp').innerHTML = expTxt;
+  }, 1100);
+}
+
+// ══════════════════════════════════════════════
+// ANIMATE LOOP
+// ══════════════════════════════════════════════
+let animLooping = false;
+
+function animate() {
+  requestAnimationFrame(animate);
+  if (!renderer || !scene || !camera) return;
+
+  const dt = gameRunning ? Math.min(clock.getDelta(), .05) : 0;
+  const p = game.player, a = game.ai;
+
+  if (gameRunning && p && a) {
+    // ── Guest Mode (렌더링 전용) ──
+    if (gameMode === 'online' && netRole === 'guest') {
+      if (domActive) domTimer -= dt;
+      for (const k in a.cds) a.cds[k] = Math.max(0, a.cds[k] - dt);
+      const mid = p.pos.clone().add(a.pos).multiplyScalar(.5);
+      const dist = p.pos.distanceTo(a.pos);
+      const camDist = Math.max(10, Math.min(38, dist*1.3 + 9 + camZoom));
+      camera.position.x += (mid.x + Math.sin(camYaw)*Math.cos(camPitch)*camDist - camera.position.x)*.16;
+      camera.position.y += (mid.y + 1.5 + Math.sin(camPitch)*camDist - camera.position.y)*.16;
+      camera.position.z += (mid.z + Math.cos(camYaw)*Math.cos(camPitch)*camDist - camera.position.z)*.16;
+      camera.lookAt(mid.x, mid.y + 1.5, mid.z);
+    } else {
+      // ── Host / AI / Local 2P Simulation ──
+      if (!p.dead && p.stunTime <= 0) {
+        p.isBlocking = !!keys['KeyF'];
+        if (!p.isBlocking) {
+          const fwd = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+          const rgt = new THREE.Vector3( Math.cos(camYaw), 0, -Math.sin(camYaw));
+          const mv = new THREE.Vector3();
+          if (keys['KeyW']) mv.add(fwd); if (keys['KeyS']) mv.sub(fwd);
+          if (keys['KeyD']) mv.add(rgt); if (keys['KeyA']) mv.sub(rgt);
+          if (mv.length() > 0) { mv.normalize().multiplyScalar(p.spdMult * 2.8); p.vel.x += mv.x; p.vel.z += mv.z; }
+          if (keys['Space'] && p.onGround) { p.vel.y = 7.5; p.onGround = false; }
+          if ((leftMouseHeld || keys['KeyG']) && p.cds.punch <= 0) p.attack('punch', a);
+          if (keys['Digit1']) { p.attack('ab1', a);    keys['Digit1'] = false; }
+          if (keys['Digit2']) { p.attack('ab2', a);    keys['Digit2'] = false; }
+          if (keys['Digit3']) { p.attack('main', a);   keys['Digit3'] = false; }
+          if (keys['Digit4']) { p.attack('domain', a); keys['Digit4'] = false; }
+        }
+      }
+
+      if (gameMode === 'ai' && game.aiCtrl) {
+        game.aiCtrl.update(dt, p);
+      } else if (gameMode === 'local2p' && !a.dead && a.stunTime <= 0) {
+        a.isBlocking = !!keys['KeyL'];
+        if (!a.isBlocking) {
+          const fwd = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+          const rgt = new THREE.Vector3( Math.cos(camYaw), 0, -Math.sin(camYaw));
+          const mv2 = new THREE.Vector3();
+          if (keys['ArrowUp']) mv2.add(fwd);   if (keys['ArrowDown']) mv2.sub(fwd);
+          if (keys['ArrowRight']) mv2.add(rgt);if (keys['ArrowLeft']) mv2.sub(rgt);
+          if (mv2.length() > 0) { mv2.normalize().multiplyScalar(a.spdMult * 2.8); a.vel.x += mv2.x; a.vel.z += mv2.z; }
+          if (keys['ShiftRight'] && a.onGround) { a.vel.y = 7.5; a.onGround = false; }
+          if (keys['KeyJ'] && a.cds.punch <= 0) a.attack('punch', p);
+          if (keys['KeyU']) { a.attack('ab1', p);    keys['KeyU'] = false; }
+          if (keys['KeyI']) { a.attack('ab2', p);    keys['KeyI'] = false; }
+          if (keys['KeyO']) { a.attack('main', p);   keys['KeyO'] = false; }
+          if (keys['KeyP']) { a.attack('domain', p); keys['KeyP'] = false; }
+        }
+      } else if (gameMode === 'online' && netRole === 'host' && !a.dead && a.stunTime <= 0) {
+        a.isBlocking = !!guestInput.block;
+        if (!a.isBlocking) {
+          a.vel.x += guestInput.mx * a.spdMult * 2.8;
+          a.vel.z += guestInput.mz * a.spdMult * 2.8;
+          if (guestInput.jump && a.onGround) { a.vel.y = 7.5; a.onGround = false; }
+          if (guestInput.punch && a.cds.punch <= 0) a.attack('punch', p);
+          if (guestInput.ab1)    { a.attack('ab1', p);    guestInput.ab1 = false; }
+          if (guestInput.ab2)    { a.attack('ab2', p);    guestInput.ab2 = false; }
+          if (guestInput.main)   { a.attack('main', p);   guestInput.main = false; }
+          if (guestInput.domain) { a.attack('domain', p); guestInput.domain = false; }
+        }
+      }
+
+      p.update(dt, a); a.update(dt, p);
+      if (domActive) { domTimer -= dt; if (domTimer <= 0) deactivateDomain(); }
+      if (p.dead || a.dead) endGame('ko');
+
+      for (let i=projectiles.length-1; i>=0; i--) {
+        const pr = projectiles[i]; pr.life -= dt;
+        pr.m.position.add(pr.dir.clone().multiplyScalar(pr.spd*dt));
+        if (pr.fxType !== 'slash') { pr.m.rotation.x += dt*4; pr.m.rotation.z += dt*2; }
+        const tgt = pr.owner===1 ? a : p;
+        if (tgt && pr.m.position.distanceTo(tgt.pos) < (pr.heavy ? 1.8 : 1.35)) {
+          tgt.takeDmg(pr.dmg, 0xffffff, !pr.heavy);
+          if (pr.fxType === 'pull') tgt.vel.add(pr.m.position.clone().sub(tgt.pos).normalize().multiplyScalar(7));
+          else if (pr.fxType === 'push') tgt.vel.add(pr.dir.clone().multiplyScalar(11));
+          else if (pr.fxType === 'fire') spawnBurst(tgt.pos.clone(), 0xff5500);
+          scene.remove(pr.m); projectiles.splice(i, 1); continue;
+        }
+        if (pr.life <= 0 || pr.m.position.length() > 55) { scene.remove(pr.m); projectiles.splice(i, 1); }
+      }
+
+      const mid = p.pos.clone().add(a.pos).multiplyScalar(.5);
+      const dist = p.pos.distanceTo(a.pos);
+      const camDist = Math.max(10, Math.min(38, dist*1.3 + 9 + camZoom));
+      camera.position.x += (mid.x + Math.sin(camYaw)*Math.cos(camPitch)*camDist - camera.position.x)*.14;
+      camera.position.y += (mid.y + 1.5 + Math.sin(camPitch)*camDist - camera.position.y)*.14;
+      camera.position.z += (mid.z + Math.cos(camYaw)*Math.cos(camPitch)*camDist - camera.position.z)*.14;
+      camera.lookAt(mid.x, mid.y + 1.5, mid.z);
+
+      updateHUD();
+    }
+
+    for (let i=vfx.length-1; i>=0; i--) {
+      const e = vfx[i]; e.life -= dt;
+      if (e.ring) { const t = 1 - e.life/e.max; e.m.scale.setScalar(1 + t*(e.scaleSpeed || 16)); e.m.material.opacity = (e.life/e.max)*.9; }
+      else { e.v.y -= 14*dt; e.m.position.add(e.v.clone().multiplyScalar(dt)); e.m.material.opacity = e.life/e.max; }
+      if (e.life <= 0) { scene.remove(e.m); vfx.splice(i, 1); }
+    }
+    if (arenaParticles) arenaParticles.rotation.y += dt*.04;
+  }
+
+  renderer.render(scene, camera);
+}
+
+// ══════════════════════════════════════════════
+// INPUT
+// ══════════════════════════════════════════════
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Digit1') pendingGuest.ab1 = true;
+  if (e.code === 'Digit2') pendingGuest.ab2 = true;
+  if (e.code === 'Digit3') pendingGuest.main = true;
+  if (e.code === 'Digit4') pendingGuest.domain = true;
+  if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+const cv = document.getElementById('cv');
+cv.addEventListener('mousedown', e => {
+  if (e.button === 0) leftMouseHeld = true;
+  if (e.button === 2) { rightMouseHeld = true; lastMX = e.clientX; lastMY = e.clientY; }
+});
+window.addEventListener('mousemove', e => {
+  if (!rightMouseHeld) return;
+  const dx = e.clientX - lastMX, dy = e.clientY - lastMY;
+  lastMX = e.clientX; lastMY = e.clientY;
+  camYaw  -= dx * 0.007;
+  camPitch = Math.max(0.14, Math.min(1.25, camPitch + dy * 0.005));
+});
+window.addEventListener('mouseup', e => {
+  if (e.button === 0) leftMouseHeld = false;
+  if (e.button === 2) rightMouseHeld = false;
+});
+window.addEventListener('wheel', e => {
+  if (!gameRunning) return;
+  camZoom = Math.max(-6, Math.min(12, camZoom + e.deltaY * 0.01));
+}, { passive: true });
+cv.addEventListener('mouseleave', () => { leftMouseHeld = false; });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+
+document.getElementById('s-start').addEventListener('click', () => startGame());
+document.getElementById('w-retry').addEventListener('click', () => {
+  document.getElementById('win').style.display = 'none';
+  document.getElementById('start').style.display = 'flex';
+  cleanupPeer();
+  refreshLobbyUI();
+});
+
+// Auto-login last user after all globals & listeners are initialized
+(function checkAutoLogin(){
+  const last = localStorage.getItem(LAST_KEY);
+  if (last) {
+    const users = loadAllUsers();
+    if (users[last]) {
+      enterLobby(last, users[last], false);
+    }
+  }
+})();
+</script>
+</body>
+</html>
