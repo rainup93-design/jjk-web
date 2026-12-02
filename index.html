@@ -296,9 +296,69 @@ body { background:#000; overflow:hidden; font-family:'Segoe UI',sans-serif; user
   width:0; height:5px; background:#bb33ff; border-radius:3px;
   box-shadow:0 0 10px #aa00ff; opacity:0; transition:opacity .3s; z-index:16;
 }
+
+/* ── Bug Report Modal ── */
+.top-actions { display:flex; align-items:center; gap:8px; }
+#open-bug-btn {
+  padding:5px 12px; border-radius:8px; border:1px solid rgba(251,191,36,.45);
+  background:rgba(245,158,11,.18); color:#fde047; cursor:pointer; font-size:12px; font-weight:bold;
+}
+#open-bug-btn:hover { background:rgba(245,158,11,.35); }
+#bug-modal {
+  position:fixed; inset:0; background:rgba(0,0,0,.78); backdrop-filter:blur(4px);
+  display:none; align-items:center; justify-content:center; z-index:300; padding:16px;
+}
+#bug-modal.open { display:flex; }
+.bug-box {
+  width:460px; max-width:96vw; max-height:90vh; overflow-y:auto;
+  background:#0f172a; border:2px solid rgba(251,191,36,.5); border-radius:16px;
+  padding:22px; color:#fff; box-shadow:0 0 40px rgba(0,0,0,.8);
+}
+.bug-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; }
+.bug-head h3 { font-size:19px; color:#fde047; }
+#close-bug-btn {
+  background:rgba(255,255,255,.1); border:none; color:#fff; width:30px; height:30px;
+  border-radius:50%; cursor:pointer; font-size:16px; font-weight:bold;
+}
+#close-bug-btn:hover { background:rgba(239,68,68,.5); }
+.bug-field { width:100%; padding:10px 12px; margin-bottom:10px; border-radius:8px; border:1px solid rgba(255,255,255,.2); background:rgba(0,0,0,.45); color:#fff; font-size:13px; outline:none; font-family:inherit; }
+.bug-field:focus { border-color:#fbbf24; }
+.bug-btns { display:flex; gap:8px; margin-top:4px; }
+.bug-submit { flex:1; padding:10px; border:none; border-radius:8px; background:linear-gradient(135deg,#f59e0b,#d97706); color:#111; font-weight:900; cursor:pointer; font-size:13px; }
+.bug-copy { padding:10px 14px; border:1px solid rgba(255,255,255,.25); border-radius:8px; background:rgba(255,255,255,.08); color:#fff; font-weight:bold; cursor:pointer; font-size:12px; }
+#bug-status { font-size:12px; color:#4ade80; min-height:18px; margin-top:8px; }
+.bug-list { margin-top:14px; border-top:1px solid rgba(255,255,255,.12); padding-top:12px; display:flex; flex-direction:column; gap:8px; }
+.bug-item { background:rgba(255,255,255,.05); border-radius:8px; padding:9px 11px; font-size:12px; border-left:3px solid #fbbf24; }
+.bug-item-top { display:flex; justify-content:space-between; color:#94a3b8; font-size:10px; margin-bottom:3px; }
 </style>
 </head>
 <body>
+
+<!-- ══ BUG REPORT MODAL ══ -->
+<div id="bug-modal">
+  <div class="bug-box">
+    <div class="bug-head">
+      <h3>🐛 버그 신고 &amp; 문의</h3>
+      <button id="close-bug-btn">✕</button>
+    </div>
+    <select id="bug-cat" class="bug-field">
+      <option value="전투/기술 버그">전투 / 기술 버그</option>
+      <option value="멀티플레이/렉">멀티플레이 / 렉</option>
+      <option value="UI/로그인/코인">UI / 로그인 / 코인 문제</option>
+      <option value="밸런스/건의">밸런스 / 기능 건의</option>
+      <option value="기타">기타</option>
+    </select>
+    <input id="bug-title" class="bug-field" type="text" placeholder="문제 제목을 간단히 적어주세요" maxlength="60">
+    <textarea id="bug-desc" class="bug-field" rows="4" placeholder="어떤 상황에서 버그가 발생했는지 자세히 적어주세요..."></textarea>
+    <div class="bug-btns">
+      <button id="bug-submit-btn" class="bug-submit">📩 문의 접수하기</button>
+      <button id="bug-copy-btn" class="bug-copy">📋 내용 복사</button>
+    </div>
+    <div id="bug-status"></div>
+    <div style="font-size:12px;color:#cbd5e1;font-weight:bold;margin-top:12px;">📋 내 문의 내역</div>
+    <div class="bug-list" id="bug-list"></div>
+  </div>
+</div>
 
 <!-- ══ AUTH SCREEN ══ -->
 <div id="auth-screen">
@@ -324,7 +384,10 @@ body { background:#000; overflow:hidden; font-family:'Segoe UI',sans-serif; user
       <span class="coin-badge" id="ui-coins">🪙 0 코인</span>
       <span id="ui-record">전적: 0승 0패</span>
     </div>
-    <button id="logout-btn">로그아웃</button>
+    <div class="top-actions">
+      <button id="open-bug-btn">🐛 버그 문의</button>
+      <button id="logout-btn">로그아웃</button>
+    </div>
   </div>
 
   <div id="s-title">⚡ 주술회전 3D 대전 ⚡</div>
@@ -875,14 +938,17 @@ function setupConnHandlers() {
     else if (data.type === 'fx' && netRole === 'guest') {
       handleRemoteFX(data);
     }
+    else if (data.type === 'proj' && netRole === 'guest') {
+      fireProj(new THREE.Vector3(data.x, data.y, data.z), new THREE.Vector3(data.dx, data.dy, data.dz), data.col, data.sz, data.spd, 0, data.owner, data.heavy, data.fxType, true);
+    }
     else if (data.type === 'end' && netRole === 'guest') {
-      endGame(data.reason, true);
+      endGame(data.reason, data);
     }
   });
   conn.on('close', () => {
     if (gameRunning) {
       announce('연결 끊김', '상대방이 나갔습니다', 2500);
-      endGame('ko', true);
+      endGame('disconnect', { p1Won: netRole === 'host', draw: false });
     }
   });
 }
@@ -893,7 +959,7 @@ function setupConnHandlers() {
 function initThree() {
   const cv = document.getElementById('cv');
   renderer = new THREE.WebGLRenderer({ canvas:cv, antialias:true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -951,8 +1017,6 @@ function buildArena() {
     pillar.position.set(px, 5.5, pz); pillar.castShadow = true; pillar.receiveShadow = true; scene.add(pillar);
     const ball = new THREE.Mesh(new THREE.SphereGeometry(.42), new THREE.MeshBasicMaterial({ color:0x6366f1 }));
     ball.position.set(px, 11.4, pz); scene.add(ball);
-    const pl = new THREE.PointLight(0x818cf8, 1.4, 14);
-    pl.position.set(px, 11.6, pz); scene.add(pl);
   }
 
   skyMesh = new THREE.Mesh(new THREE.SphereGeometry(160, 32, 32), new THREE.MeshBasicMaterial({ color:0x9bd0ff, side:THREE.BackSide }));
@@ -974,7 +1038,7 @@ function buildArena() {
   dir.position.set(14, 28, 12); dir.castShadow = true;
   dir.shadow.camera.left = -30; dir.shadow.camera.right = 30;
   dir.shadow.camera.top = 30; dir.shadow.camera.bottom = -30;
-  dir.shadow.mapSize.set(2048, 2048);
+  dir.shadow.mapSize.set(1024, 1024);
   scene.add(dir);
   purpleLight = new THREE.PointLight(0x6366f1, 1.2, 50); purpleLight.position.set(0, 14, 0); scene.add(purpleLight);
 }
@@ -1306,20 +1370,28 @@ class Player {
   }
 }
 
-function fireProj(from, dir, color, size, spd, dmg, owner, heavy, fxType='normal') {
-  let geo = new THREE.SphereGeometry(size, 12, 12);
+function fireProj(from, dir, color, size, spd, dmg, owner, heavy, fxType='normal', isRemote=false) {
+  let geo = new THREE.SphereGeometry(size, 10, 10);
   if (fxType === 'slash') geo = new THREE.BoxGeometry(size*4, .12, size);
   const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color }));
   m.position.copy(from); m.position.y += 1.4;
   if (heavy) {
-    for (let i=0; i<3; i++) {
-      const r = new THREE.Mesh(new THREE.TorusGeometry(size*(1.6+i*0.6), .05, 6, 20), new THREE.MeshBasicMaterial({ color, transparent:true, opacity:.45/(i+1) }));
+    for (let i=0; i<2; i++) {
+      const r = new THREE.Mesh(new THREE.TorusGeometry(size*(1.6+i*0.6), .05, 6, 16), new THREE.MeshBasicMaterial({ color, transparent:true, opacity:.45/(i+1) }));
       r.rotation.x = Math.PI/2; m.add(r);
     }
+    const pl = new THREE.PointLight(color, 2, 7); m.add(pl);
   }
-  const pl = new THREE.PointLight(color, 2, 6); m.add(pl);
   scene.add(m);
-  projectiles.push({ m, dir:dir.clone().normalize(), spd, dmg, owner, life:5, heavy, fxType });
+  projectiles.push({ m, dir:dir.clone().normalize(), spd, dmg, owner, life:5, heavy, fxType, isRemote });
+
+  if (gameMode === 'online' && netRole === 'host' && !isRemote && conn && conn.open) {
+    conn.send({
+      type:'proj', x:+from.x.toFixed(2), y:+from.y.toFixed(2), z:+from.z.toFixed(2),
+      dx:+dir.x.toFixed(3), dy:+dir.y.toFixed(3), dz:+dir.z.toFixed(3),
+      col:color, sz:size, spd, owner, heavy, fxType
+    });
+  }
 }
 
 // ══════════════════════════════════════════════
@@ -1368,13 +1440,17 @@ const game = { player:null, ai:null, aiCtrl:null, opp(p){ return p===this.player
 function applyRemoteState(s) {
   const p1 = game.player, p2 = game.ai;
   if (!p1 || !p2) return;
-  p1.pos.set(s.p1.x, s.p1.y, s.p1.z); p1.mesh.rotation.y = s.p1.ry;
+  if (!p1.netTarget) p1.netTarget = new THREE.Vector3(s.p1.x, s.p1.y, s.p1.z);
+  else p1.netTarget.set(s.p1.x, s.p1.y, s.p1.z);
+  p1.netRy = s.p1.ry;
   if (s.p1.hp < p1.hp) showDmg(Math.round(p1.hp - s.p1.hp), 1, p2.cd.color, s.p1.blk);
-  p1.hp = s.p1.hp; p1.isBlocking = s.p1.blk;
+  p1.hp = s.p1.hp; p1.dead = (s.p1.hp <= 0); p1.isBlocking = s.p1.blk;
 
-  p2.pos.set(s.p2.x, s.p2.y, s.p2.z); p2.mesh.rotation.y = s.p2.ry;
+  if (!p2.netTarget) p2.netTarget = new THREE.Vector3(s.p2.x, s.p2.y, s.p2.z);
+  else p2.netTarget.set(s.p2.x, s.p2.y, s.p2.z);
+  p2.netRy = s.p2.ry;
   if (s.p2.hp < p2.hp) showDmg(Math.round(p2.hp - s.p2.hp), 2, p1.cd.color, s.p2.blk);
-  p2.hp = s.p2.hp; p2.isBlocking = s.p2.blk;
+  p2.hp = s.p2.hp; p2.dead = (s.p2.hp <= 0); p2.isBlocking = s.p2.blk;
 
   if (s.p2Cds) p2.cds = s.p2Cds;
   gameTime = s.time;
@@ -1521,15 +1597,15 @@ function startGame(c1Idx=p1CharIdx, lv1=null, c2Idx=oppCharIdx, lv2=1) {
     }, 1000);
   }
 
-  // 온라인 동기화 루프 (30fps)
+  // 온라인 동기화 루프 (20Hz + 보간으로 렉 최소화)
   if (gameMode === 'online' && conn) {
     netSyncInt = setInterval(() => {
       if (!gameRunning || !conn || !conn.open) return;
       if (netRole === 'host') {
         conn.send({
           type:'state', time:gameTime, dom:domActive,
-          p1:{ x:game.player.pos.x, y:game.player.pos.y, z:game.player.pos.z, ry:game.player.mesh.rotation.y, hp:game.player.hp, blk:game.player.isBlocking },
-          p2:{ x:game.ai.pos.x, y:game.ai.pos.y, z:game.ai.pos.z, ry:game.ai.mesh.rotation.y, hp:game.ai.hp, blk:game.ai.isBlocking },
+          p1:{ x:+game.player.pos.x.toFixed(2), y:+game.player.pos.y.toFixed(2), z:+game.player.pos.z.toFixed(2), ry:+game.player.mesh.rotation.y.toFixed(2), hp:+game.player.hp.toFixed(1), blk:game.player.isBlocking },
+          p2:{ x:+game.ai.pos.x.toFixed(2), y:+game.ai.pos.y.toFixed(2), z:+game.ai.pos.z.toFixed(2), ry:+game.ai.mesh.rotation.y.toFixed(2), hp:+game.ai.hp.toFixed(1), blk:game.ai.isBlocking },
           p2Cds: game.ai.cds
         });
       } else {
@@ -1540,13 +1616,13 @@ function startGame(c1Idx=p1CharIdx, lv1=null, c2Idx=oppCharIdx, lv2=1) {
         if (keys['KeyD']) mv.add(rgt); if (keys['KeyA']) mv.sub(rgt);
         if (mv.length() > 0) mv.normalize();
         conn.send({
-          type:'input', mx:mv.x, mz:mv.z, jump:!!keys['Space'], block:!!keys['KeyF'],
+          type:'input', mx:+mv.x.toFixed(2), mz:+mv.z.toFixed(2), jump:!!keys['Space'], block:!!keys['KeyF'],
           punch:!!(leftMouseHeld || keys['KeyG']),
           ab1:pendingGuest.ab1, ab2:pendingGuest.ab2, main:pendingGuest.main, domain:pendingGuest.domain
         });
         pendingGuest.ab1 = pendingGuest.ab2 = pendingGuest.main = pendingGuest.domain = false;
       }
-    }, 33);
+    }, 50);
   }
 
   updateHUD();
@@ -1554,26 +1630,52 @@ function startGame(c1Idx=p1CharIdx, lv1=null, c2Idx=oppCharIdx, lv2=1) {
   if (!animLooping) { animLooping = true; animate(); }
 }
 
-function endGame(reason, fromRemote=false) {
+function endGame(reason, remoteData=null) {
   if (!gameRunning) return;
   gameRunning = false;
   clearInterval(timerInt);
   if (netSyncInt) { clearInterval(netSyncInt); netSyncInt = null; }
   deactivateDomain();
 
-  if (gameMode === 'online' && netRole === 'host' && !fromRemote && conn && conn.open) {
-    conn.send({ type:'end', reason });
+  if (remoteData && typeof remoteData.p1Hp === 'number') {
+    game.player.hp = remoteData.p1Hp;
+    game.ai.hp = remoteData.p2Hp;
+    updateHUD();
   }
 
-  const p1Won = reason === 'time' ? (game.player.hp > game.ai.hp) : game.ai.dead;
-  const draw  = reason === 'time' && Math.round(game.player.hp) === Math.round(game.ai.hp);
+  const draw  = remoteData ? !!remoteData.draw : (reason === 'time' && Math.round(game.player.hp) === Math.round(game.ai.hp));
+  const p1Won = remoteData ? !!remoteData.p1Won : (reason === 'time' ? (game.player.hp > game.ai.hp) : (game.ai.dead || game.ai.hp <= 0));
+
+  if (gameMode === 'online' && netRole === 'host' && !remoteData && conn && conn.open) {
+    conn.send({ type:'end', reason, p1Won, draw, p1Hp: game.player.hp, p2Hp: game.ai.hp });
+  }
+
   const iAmP2 = (gameMode === 'online' && netRole === 'guest');
   const iWon  = draw ? null : (iAmP2 ? !p1Won : p1Won);
+  const winnerPlayer = p1Won ? game.player : game.ai;
 
   let title, sub, winImg = '';
-  if (draw) { title = '무승부'; sub = '막상막하의 대결!'; }
-  else if (p1Won) { title = game.player.cd.name + ' 승리!'; sub = reason==='time' ? '시간 초과 판정승!' : '상대를 격파했습니다!'; winImg = game.player.cd.img; }
-  else { title = game.ai.cd.name + ' 승리!'; sub = reason==='time' ? '시간 초과 판정승!' : '상대를 격파했습니다!'; winImg = game.ai.cd.img; }
+  if (draw) {
+    title = '무승부';
+    sub = '막상막하의 대결!';
+  } else if (gameMode === 'online') {
+    winImg = winnerPlayer.cd.img;
+    if (iWon) {
+      title = '🏆 승리!';
+      sub = reason === 'disconnect' ? '상대방의 연결이 끊겨 승리했습니다!' : `${winnerPlayer.cd.name} — 상대를 격파했습니다!`;
+    } else {
+      title = '💀 패배...';
+      sub = `${winnerPlayer.cd.name}에게 패배했습니다.`;
+    }
+  } else if (p1Won) {
+    title = game.player.cd.name + ' 승리!';
+    sub = reason==='time' ? '시간 초과 판정승!' : '상대를 격파했습니다!';
+    winImg = game.player.cd.img;
+  } else {
+    title = game.ai.cd.name + ' 승리!';
+    sub = reason==='time' ? '시간 초과 판정승!' : '상대를 격파했습니다!';
+    winImg = game.ai.cd.img;
+  }
 
   // 경험치, 코인 및 레벨업 처리
   const myCharId = CHARS[p1CharIdx].id;
@@ -1614,10 +1716,29 @@ function animate() {
   const p = game.player, a = game.ai;
 
   if (gameRunning && p && a) {
-    // ── Guest Mode (렌더링 전용) ──
+    // ── Guest Mode (부드러운 보간 + 발사체 렌더링) ──
     if (gameMode === 'online' && netRole === 'guest') {
+      if (p.netTarget) p.pos.lerp(p.netTarget, 0.35);
+      if (typeof p.netRy === 'number') p.mesh.rotation.y = p.netRy;
+      if (a.netTarget) a.pos.lerp(a.netTarget, 0.35);
+      if (typeof a.netRy === 'number') a.mesh.rotation.y = a.netRy;
+
       if (domActive) domTimer -= dt;
       for (const k in a.cds) a.cds[k] = Math.max(0, a.cds[k] - dt);
+
+      for (let i=projectiles.length-1; i>=0; i--) {
+        const pr = projectiles[i]; pr.life -= dt;
+        pr.m.position.add(pr.dir.clone().multiplyScalar(pr.spd*dt));
+        if (pr.fxType !== 'slash') { pr.m.rotation.x += dt*4; pr.m.rotation.z += dt*2; }
+        const tgt = pr.owner===1 ? a : p;
+        if (tgt && pr.m.position.distanceTo(tgt.pos) < (pr.heavy ? 1.8 : 1.35)) {
+          if (pr.fxType === 'fire') spawnBurst(tgt.pos.clone(), 0xff5500);
+          else spawnHit(tgt.pos.clone(), 0xffffff, 6);
+          scene.remove(pr.m); projectiles.splice(i, 1); continue;
+        }
+        if (pr.life <= 0 || pr.m.position.length() > 55) { scene.remove(pr.m); projectiles.splice(i, 1); }
+      }
+
       const mid = p.pos.clone().add(a.pos).multiplyScalar(.5);
       const dist = p.pos.distanceTo(a.pos);
       const camDist = Math.max(10, Math.min(38, dist*1.3 + 9 + camZoom));
@@ -1625,6 +1746,7 @@ function animate() {
       camera.position.y += (mid.y + 1.5 + Math.sin(camPitch)*camDist - camera.position.y)*.16;
       camera.position.z += (mid.z + Math.cos(camYaw)*Math.cos(camPitch)*camDist - camera.position.z)*.16;
       camera.lookAt(mid.x, mid.y + 1.5, mid.z);
+      updateHUD();
     } else {
       // ── Host / AI / Local 2P Simulation ──
       if (!p.dead && p.stunTime <= 0) {
@@ -1723,6 +1845,7 @@ function animate() {
 // INPUT
 // ══════════════════════════════════════════════
 window.addEventListener('keydown', e => {
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
   keys[e.code] = true;
   if (e.code === 'Digit1') pendingGuest.ab1 = true;
   if (e.code === 'Digit2') pendingGuest.ab2 = true;
@@ -1762,6 +1885,86 @@ document.getElementById('w-retry').addEventListener('click', () => {
   cleanupPeer();
   refreshLobbyUI();
 });
+
+// ══════════════════════════════════════════════
+// BUG REPORT SYSTEM
+// ══════════════════════════════════════════════
+const BUG_KEY = 'jjk_3d_bug_reports_v1';
+
+function loadBugs() {
+  try { return JSON.parse(localStorage.getItem(BUG_KEY) || '[]'); }
+  catch { return []; }
+}
+function renderBugList() {
+  const listEl = document.getElementById('bug-list');
+  const bugs = loadBugs();
+  if (!bugs.length) {
+    listEl.innerHTML = '<div style="font-size:11px;color:#64748b;">아직 접수된 문의가 없습니다.</div>';
+    return;
+  }
+  listEl.innerHTML = bugs.slice(0, 10).map(b => `
+    <div class="bug-item">
+      <div class="bug-item-top">
+        <span>[${b.cat}] ${b.user}</span>
+        <span>${b.time} · ✅ 접수됨</span>
+      </div>
+      <div style="font-weight:bold;color:#fff;margin-bottom:2px;">${b.title.replace(/</g,'&lt;')}</div>
+      <div style="color:#cbd5e1;white-space:pre-wrap;">${b.desc.replace(/</g,'&lt;')}</div>
+    </div>
+  `).join('');
+}
+
+document.getElementById('open-bug-btn').onclick = () => {
+  document.getElementById('bug-status').textContent = '';
+  renderBugList();
+  document.getElementById('bug-modal').classList.add('open');
+};
+document.getElementById('close-bug-btn').onclick = () => {
+  document.getElementById('bug-modal').classList.remove('open');
+};
+document.getElementById('bug-modal').onclick = e => {
+  if (e.target.id === 'bug-modal') document.getElementById('bug-modal').classList.remove('open');
+};
+
+document.getElementById('bug-submit-btn').onclick = () => {
+  const cat   = document.getElementById('bug-cat').value;
+  const title = document.getElementById('bug-title').value.trim();
+  const desc  = document.getElementById('bug-desc').value.trim();
+  const st    = document.getElementById('bug-status');
+  if (!title || !desc) {
+    st.style.color = '#f87171';
+    st.textContent = '제목과 내용을 모두 입력해주세요.';
+    return;
+  }
+  const bugs = loadBugs();
+  bugs.unshift({
+    cat, title, desc,
+    user: currentUser ? currentUser.username : '게스트',
+    time: new Date().toLocaleString('ko-KR')
+  });
+  localStorage.setItem(BUG_KEY, JSON.stringify(bugs.slice(0, 30)));
+  document.getElementById('bug-title').value = '';
+  document.getElementById('bug-desc').value = '';
+  st.style.color = '#4ade80';
+  st.textContent = '✅ 문의가 정상 접수되었습니다!';
+  renderBugList();
+};
+
+document.getElementById('bug-copy-btn').onclick = async () => {
+  const cat   = document.getElementById('bug-cat').value;
+  const title = document.getElementById('bug-title').value.trim() || '(제목 없음)';
+  const desc  = document.getElementById('bug-desc').value.trim() || '(내용 없음)';
+  const text  = `[주술회전 3D 버그 문의]\n유저: ${currentUser ? currentUser.username : '게스트'}\n모드: ${gameMode}\n분류: ${cat}\n제목: ${title}\n내용:\n${desc}`;
+  const st    = document.getElementById('bug-status');
+  try {
+    await navigator.clipboard.writeText(text);
+    st.style.color = '#38bdf8';
+    st.textContent = '📋 클립보드에 복사되었습니다!';
+  } catch {
+    st.style.color = '#fde047';
+    st.textContent = '복사 권한이 없어 직접 드래그해 복사해주세요.';
+  }
+};
 
 // Auto-login last user after all globals & listeners are initialized
 (function checkAutoLogin(){
